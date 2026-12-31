@@ -9,7 +9,11 @@ import {
   itemListId,
 } from "../../../lib/json-ld.ts";
 import type { JsonLdGraphNode } from "../../../lib/json-ld.ts";
-import { formatBlogCategory, loadPublishedBlogSummaries, SITE_ORIGIN } from "../../../lib/site-content.ts";
+import {
+  formatBlogCategory,
+  loadPublishedBlogSummaries,
+  SITE_ORIGIN,
+} from "../../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
   const { summaries: allSummaries } = await loadPublishedBlogSummaries();
@@ -92,12 +96,18 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
     { href: "/blog", label: "Blog" },
     { label: categoryLabel },
   ]}
-  mainEntityId={categoryListNode === null ? undefined : itemListId(canonicalUrl)}
+  mainEntityId={
+    categoryListNode === null ? undefined : itemListId(canonicalUrl)
+  }
   jsonLdNodes={jsonLdNodes}
 >
-  <h1 class="sr-only">{categoryLabel}</h1>
+  <h1 class="sr-only">{`${categoryLabel} posts`}</h1>
 
-  <BlogPostGrid categories={categoryTabs} posts={posts} />
+  <BlogPostGrid
+    categories={categoryTabs}
+    heading={categoryLabel}
+    posts={posts}
+  />
 
   <ClosingBand spine={false} />
 </BaseLayout>

@@ -4,11 +4,11 @@ import type { MarkdownHeading } from "astro";
 import ClosingBand from "../components/blocks/closing-band.astro";
 import ReadingLayout from "../components/blocks/reading-layout.astro";
 import AuthorByline from "../components/blog/author-byline.astro";
-import PostCover from "../components/blog/post-cover.astro";
 import PostMeta from "../components/blog/post-meta.astro";
 import RelatedPosts from "../components/blog/related-posts.astro";
 import SeriesBanner from "../components/blog/series-banner.astro";
 import type { SeriesEntry } from "../components/blog/series-banner.astro";
+import ZoomCover from "../components/blog/zoom-cover.astro";
 import CopyButton from "../components/primitives/copy-button.astro";
 import PageActions from "../components/primitives/page-actions.astro";
 import type { BreadcrumbInputItem } from "../lib/json-ld.ts";
@@ -161,12 +161,7 @@ const articleMeta = {
         />
       )}
 
-      <PostCover
-        title={title}
-        category={categoryLabel}
-        motif={visual}
-        class="rounded-[12px]"
-      />
+      <ZoomCover title={title} category={categoryLabel} motif={visual} />
 
       <div class="editorial-prose">
         <slot />

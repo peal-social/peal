@@ -5,16 +5,16 @@ import Icon from "../primitives/icon.astro";
 
 export interface Props {
   icon: PealIconName;
-  /** Seconds before it lights up. Leave it out for a tile that stays gray. */
-  wait?: number;
+  /** Milliseconds before it lights up. Leave it out for a tile that stays gray. */
+  at?: number;
 }
 
-const { icon, wait } = Astro.props;
+const { at, icon } = Astro.props;
 ---
 
-<span
-  class:list={["art-tile", wait !== undefined && "art-lit"]}
-  style={wait === undefined ? undefined : `--wait: ${String(wait)}s`}
->
+<span class="art-tile">
+  {at !== undefined && (
+    <span class="art-light" data-wake="light" data-at={at}></span>
+  )}
   <Icon name={icon} size={15} />
 </span>

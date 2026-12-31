@@ -78,7 +78,7 @@ const count = slides.length;
       aria-roledescription="carousel"
       aria-label="Planning and publishing"
       tabindex="0"
-      class="slides border-border flex scroll-pl-8 overflow-x-auto overscroll-x-contain border-t p-2 focus-visible:-outline-offset-2 lg:scroll-pl-[143px]"
+      class="slides border-border flex overflow-x-auto overscroll-x-contain border-t p-2 focus-visible:-outline-offset-2"
     >
       {slides.map(({ Preview, text, title }, index) => (
         <>
@@ -126,13 +126,25 @@ const count = slides.length;
 </style>
 
 <script>
+  import { prefersStill } from "../../lib/motion";
+
   const SETTLE_MS = 150;
-  const MIN_STEP_PX = 48;
+  const EDGE_PX = 8;
 
   const KEY_STEPS = new Map([
     ["ArrowLeft", -1],
     ["ArrowRight", 1],
   ]);
+
+  const behavior = (): ScrollBehavior =>
+    prefersStill() ? "instant" : "smooth";
+
+  const bring = (
+    slide: HTMLElement | undefined,
+    inline: "end" | "start"
+  ): void => {
+    slide?.scrollIntoView({ behavior: behavior(), block: "nearest", inline });
+  };
 
   const wireCarousel = (root: HTMLElement, track: HTMLElement): void => {
     const slides = [
@@ -145,55 +157,69 @@ const count = slides.length;
       ...root.querySelectorAll<HTMLButtonElement>("[data-carousel-step]"),
     ];
 
-    /** Where the row rests for a slide. The end of the one before it stays in view. */
-    const restOf = (slide: HTMLElement): number => {
-      const inset = Number(
-        globalThis.getComputedStyle(track).scrollPaddingLeft.replace("px", "")
-      );
+    /** The first and the last slide that show whole, or the nearest one when none does. */
+    const shown = (): readonly [number, number] => {
+      const view = track.getBoundingClientRect();
+      const boxes = slides.map((slide) => slide.getBoundingClientRect());
 
-      return Math.min(
-        Math.max(0, slide.offsetLeft - track.offsetLeft - inset),
-        track.scrollWidth - track.clientWidth
-      );
+      const isWhole = (box: DOMRect): boolean =>
+        box.left >= view.left - 0.5 && box.right <= view.right + 0.5;
+
+      const first = boxes.findIndex(isWhole);
+
+      if (first !== -1) {
+        return [first, boxes.findLastIndex(isWhole)];
+      }
+
+      const gaps = boxes.map((box) => Math.abs(box.left - view.left));
+      const nearest = gaps.indexOf(Math.min(...gaps));
+
+      return [nearest, nearest];
     };
 
-    /** Each place the row can stop. The last slides fit together, so they share one. */
-    const stops = (): number[] => {
-      const rests = slides.map(restOf);
+    /** The next slide comes in at the right edge. After the last one the row turns to the first. */
+    const goForward = (): void => {
+      const next = shown()[1] + 1;
 
-      return rests.filter(
-        (rest, index) => index === 0 || rest - (rests[index - 1] ?? 0) > MIN_STEP_PX
-      );
+      if (next < slides.length) {
+        bring(slides[next], "end");
+      } else {
+        bring(slides[0], "start");
+      }
     };
 
-    const current = (all: readonly number[]): number => {
-      const distances = all.map((stop) => Math.abs(stop - track.scrollLeft));
+    /** The previous slide comes in at the left edge. Before the first one the row turns to the last. */
+    const goBack = (): void => {
+      const previous = slides[shown()[0] - 1];
 
-      return distances.indexOf(Math.min(...distances));
-    };
+      if (previous === undefined) {
+        bring(slides.at(-1), "end");
 
-    // After the last stop comes the first one again.
-    const go = (step: number): void => {
-      const all = stops();
-      const next = (current(all) + step + all.length) % all.length;
+        return;
+      }
 
       track.scrollTo({
-        behavior: globalThis.matchMedia("(prefers-reduced-motion: reduce)")
-          .matches
-          ? "instant"
-          : "smooth",
-        left: all[next] ?? 0,
+        behavior: behavior(),
+        left: previous.offsetLeft - track.offsetLeft - EDGE_PX,
       });
     };
 
-    const announce = (): void => {
-      const all = stops();
-      const index = current(all);
-      const isShared = index === all.length - 1 && all.length < slides.length;
+    const go = (step: number): void => {
+      if (step > 0) {
+        goForward();
+      } else {
+        goBack();
+      }
+    };
 
-      const text = isShared
-        ? `Slides ${String(index + 1)} to ${String(slides.length)} of ${String(slides.length)}`
-        : `Slide ${String(index + 1)} of ${String(slides.length)}`;
+    const announce = (): void => {
+      const [first, last] = shown();
+      const total = String(slides.length);
+
+      const text =
+        first === last
+          ? `Slide ${String(first + 1)} of ${total}`
+          : `Slides ${String(first + 1)} to ${String(last + 1)} of ${total}`;
 
       if (status !== null && status.textContent !== text) {
         status.textContent = text;
@@ -202,7 +228,7 @@ const count = slides.length;
 
     for (const button of steps) {
       button.addEventListener("click", () => {
-        go(button.dataset.carouselStep === "next" ? 1 : -1);
+        go(button.dataset["carouselStep"] === "next" ? 1 : -1);
       });
     }
 
@@ -215,7 +241,7 @@ const count = slides.length;
       }
     });
 
-    let timer = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     track.addEventListener(
       "scroll",

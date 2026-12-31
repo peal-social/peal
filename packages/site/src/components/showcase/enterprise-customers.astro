@@ -45,6 +45,9 @@ const steps: readonly Step[] = [
   },
 ];
 
+/** The path from each step on the left to the account. */
+const comets = ["M250 81H291V151H318", "M250 273H291V151H318"];
+
 const wires = [
   "top-20 left-[250px] h-0.5 w-[41px]",
   "top-[272px] left-[250px] h-0.5 w-[41px]",
@@ -56,31 +59,44 @@ const wires = [
 {wires.map((wire) => (
   <>
     <div class={`absolute bg-white/25 ${wire}`}></div>
-    <div class={`art-wire ${wire}`} style="--wait: 0.2s"></div>
+    <div class={`art-wire ${wire}`} data-wake="glow" data-at="500"></div>
   </>
 ))}
+<svg class="art-comet" viewBox="0 0 576 414">
+  {comets.map((path, index) => (
+    <path
+      d={path}
+      pathLength="100"
+      data-wake="comet"
+      data-at={1100 + index * 400}
+    ></path>
+  ))}
+</svg>
 {steps.map(({ box, fields, icon, lit = false, name }) => (
-  <div
-    class:list={["art-panel absolute", box, lit && "art-ring"]}
-    style="--wait: 0.6s"
-  >
+  <div class:list={["art-panel absolute", box]}>
+    {lit && <span class="art-ring" data-wake="glow" data-at="500"></span>}
     <p class="flex h-[46px] items-center gap-2.5 px-3.5 text-[13px] font-medium">
-      <EnterpriseTile icon={icon} {...(lit ? { wait: 0.6 } : {})} />
+      <EnterpriseTile icon={icon} {...(lit ? { at: 500 } : {})} />
       {name}
     </p>
-    {fields.map(([field, value]) => (
-      <p class="flex h-8 items-center justify-between border-t border-[#2e2e33] px-[15px] font-mono text-[10.5px]">
-        {field}
-        <span class="text-[#a1a1aa]">{value}</span>
+    {fields.map(([field, value], index) => (
+      <p class="relative flex h-8 items-center justify-between border-t border-[#2e2e33] px-[15px] font-mono text-[10.5px]">
+        {lit && (
+          <span
+            class="absolute inset-0 bg-white/5 opacity-0"
+            data-wake="row"
+            data-at={2400 + index * 500}
+          ></span>
+        )}
+        <span class="relative">{field}</span>
+        <span class="relative text-[#a1a1aa]">{value}</span>
       </p>
     ))}
   </div>
 ))}
 <div class="art-panel absolute top-[324px] left-[330px] flex h-[54px] w-[226px] items-center gap-3 px-3.5">
-  <span
-    class="art-lit relative grid size-[18px] place-items-center rounded-full"
-    style="--wait: 1s"
-  >
+  <span class="relative grid size-[18px] place-items-center rounded-full bg-white/5">
+    <span class="art-light" data-wake="pop" data-at="3900"></span>
     <Icon name="check" size={10} strokeWidth={2.5} class="relative" />
   </span>
   <span>

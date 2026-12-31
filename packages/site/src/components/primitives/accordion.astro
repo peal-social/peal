@@ -52,7 +52,8 @@ const bodyClasses =
         id={item.id}
         name={name}
         open={item.defaultOpen ? true : undefined}
-        class="peal-accordion-item group"
+        data-accordion-item
+        class="group"
       >
         <summary data-slot="button" class={summaryClasses}>
           <span class="min-w-0 flex-1">{item.summary}</span>
@@ -67,16 +68,16 @@ const bodyClasses =
                 {item.count}
               </span>
             )}
-            <span class="inline-flex size-5 shrink-0 items-center justify-center">
-              <Icon
-                name="chevronDown"
-                size={15}
-                class="text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-              />
+            <span class="text-muted-foreground inline-flex size-5 shrink-0 items-center justify-center transition-transform duration-150 group-[[open]:not([data-closing])]:[transform:rotate(180deg)] motion-reduce:transition-none">
+              <Icon name="chevronDown" size={15} />
             </span>
           </span>
         </summary>
-        {item.body !== undefined && <div class={bodyClasses}>{item.body}</div>}
+        {item.body !== undefined && (
+          <div class="overflow-hidden">
+            <div class={bodyClasses}>{item.body}</div>
+          </div>
+        )}
       </details>
     ))}
   </div>
@@ -84,8 +85,9 @@ const bodyClasses =
   <details
     name={name}
     open={defaultOpen ? true : undefined}
+    data-accordion-item
     class={cn(
-      "peal-accordion-item group border-border bg-card overflow-hidden rounded-[8px] border",
+      "group border-border bg-card overflow-hidden rounded-[8px] border",
       className
     )}
   >
@@ -100,17 +102,15 @@ const bodyClasses =
         {count !== undefined && (
           <span class="text-faint text-[13px] tabular-nums">{count}</span>
         )}
-        <span class="inline-flex size-5 shrink-0 items-center justify-center">
-          <Icon
-            name="chevronDown"
-            size={15}
-            class="text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-          />
+        <span class="text-muted-foreground inline-flex size-5 shrink-0 items-center justify-center transition-transform duration-150 group-[[open]:not([data-closing])]:[transform:rotate(180deg)] motion-reduce:transition-none">
+          <Icon name="chevronDown" size={15} />
         </span>
       </span>
     </summary>
-    <div class={bodyClasses}>
-      <slot />
+    <div class="overflow-hidden">
+      <div class={bodyClasses}>
+        <slot />
+      </div>
     </div>
   </details>
 ) : null}
@@ -119,27 +119,12 @@ const bodyClasses =
   .peal-accordion-body :global(p:last-child) {
     margin-bottom: 0;
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (interpolate-size: allow-keywords) {
-      .peal-accordion-item {
-        interpolate-size: allow-keywords;
-      }
-
-      .peal-accordion-item::details-content {
-        block-size: 0;
-        overflow: hidden;
-        opacity: 0;
-        transition:
-          block-size 220ms var(--ease-peal),
-          opacity 180ms var(--ease-peal),
-          content-visibility 220ms allow-discrete;
-      }
-
-      .peal-accordion-item[open]::details-content {
-        block-size: auto;
-        opacity: 1;
-      }
-    }
-  }
 </style>
+
+<script>
+  import { animateDetails } from "../../lib/details.ts";
+
+  animateDetails(
+    document.querySelectorAll<HTMLDetailsElement>("[data-accordion-item]")
+  );
+</script>

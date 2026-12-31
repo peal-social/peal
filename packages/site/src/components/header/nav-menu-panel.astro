@@ -30,7 +30,7 @@ const { activeHref, columns, post } = Astro.props;
             <NavLink
               item={item}
               activeHref={activeHref}
-              class="text-foreground hover:text-faint hover:bg-foreground/[0.024] -mx-2 rounded-[8px] px-2 py-0.5 text-[13px] leading-[19.5px] transition-colors duration-150"
+              class="text-foreground hover:text-faint hover:bg-foreground/[0.024] -mx-2 rounded-[8px] px-2 py-0.5 text-[13px] leading-[19.5px] transition-colors duration-150 [[data-page-tone=dark]_&]:hover:bg-transparent"
             />
           </li>
         ))}
@@ -40,7 +40,7 @@ const { activeHref, columns, post } = Astro.props;
   {post !== undefined && (
     <a
       href={`/blog/${post.slug}`}
-      class="hover:bg-foreground/[0.063] flex flex-col gap-3 self-start rounded-[8px] px-3 py-2 transition-colors duration-150"
+      class="hover:bg-foreground/[0.063] flex flex-col gap-3 self-start rounded-[8px] px-3 py-2 [[data-page-tone=dark]_&]:hover:bg-transparent"
     >
       <PostCover
         title={post.title}

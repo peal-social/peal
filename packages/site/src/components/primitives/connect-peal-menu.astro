@@ -9,7 +9,6 @@ const cursorConfig = Buffer.from(JSON.stringify({ url: MCP_URL })).toString(
   "base64"
 );
 
-
 const musePrompt = `Set up a custom connector called Peal for the remote MCP server at ${MCP_URL}, using streamable HTTP and OAuth sign-in. Then list its tools.`;
 
 /** The same prompt as in the agent quickstart. */
@@ -56,14 +55,12 @@ const rowClass =
     data-connect-trigger
     aria-expanded="false"
     aria-controls="connect-peal-panel"
-    class="tap bg-card text-foreground shadow-button hover:bg-surface-pill active:bg-[#e4e4e7] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] px-3 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+    class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] px-3 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] active:bg-[#e4e4e7]"
   >
     Connect your agent
-    <Icon
-      name="chevronDown"
-      size={12}
-      class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [[aria-expanded='true']_&]:rotate-180"
-    />
+    <span class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [[aria-expanded='true']_&]:[transform:rotate(180deg)]">
+      <Icon name="chevronDown" size={12} />
+    </span>
   </button>
 
   <div
@@ -72,6 +69,7 @@ const rowClass =
     role="region"
     aria-label="Connect Peal to your agent"
     hidden
+    style="opacity: 0"
     class="bg-card shadow-card absolute top-[calc(100%+8px)] left-0 z-[60] w-[240px] rounded-[8px] p-1 text-left"
   >
     {agentLinks.map((item) => (
@@ -102,7 +100,9 @@ const rowClass =
       class={rowClass}
     >
       <span class="text-muted-foreground inline-flex w-5 justify-center">
-        <span data-copy-icon class="inline-flex"><Icon name="copy" size={14} /></span>
+        <span data-copy-icon class="inline-flex">
+          <Icon name="copy" size={14} />
+        </span>
         <span data-check-icon hidden class="text-peal-blue-accent">
           <Icon name="check" size={14} />
         </span>
@@ -117,36 +117,18 @@ const rowClass =
   </div>
 </div>
 
-<style>
-  @media (prefers-reduced-motion: no-preference) {
-    [data-connect-panel] {
-      transition:
-        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
-        translate 150ms cubic-bezier(0.4, 0, 0.2, 1),
-        display 150ms allow-discrete;
-
-      &[hidden] {
-        opacity: 0;
-        translate: 0 -4px;
-        pointer-events: none;
-      }
-    }
-
-    @starting-style {
-      [data-connect-panel]:not([hidden]) {
-        opacity: 0;
-        translate: 0 -4px;
-      }
-    }
-  }
-</style>
-
 <script>
   import { setHidden, setText } from "../../lib/dom.ts";
+  import { play } from "../../lib/motion.ts";
 
   type CopyState = "copied" | "error" | "idle";
 
   const COPIED_FOR_MS = 1800;
+
+  const POP = { duration: 0.15, ease: [0.25, 0.1, 0.25, 1] } as const;
+  const POP_FROM = "translateY(-8px) scale(0.95)";
+  const POP_OPEN = "translateY(0px) scale(1)";
+  const POP_CLOSED = "translateY(0px) scale(0.95)";
 
   const COPY_LABELS: Readonly<Record<Exclude<CopyState, "idle">, string>> = {
     copied: "Copied to clipboard",
@@ -236,15 +218,41 @@ const rowClass =
       ...panel.querySelectorAll<HTMLAnchorElement>("[data-connect-link]"),
     ];
 
-    const setOpen = (open: boolean): void => {
+    let open = false;
+
+    const animateOpen = (): void => {
+      // Opened again while it closes, it turns back from where it is.
+      const transform = panel.hidden ? [POP_FROM, POP_OPEN] : POP_OPEN;
+
+      panel.hidden = false;
+      play(panel, { opacity: 1, transform }, POP);
+    };
+
+    const animateClosed = async (): Promise<void> => {
+      await play(panel, { opacity: 0, transform: POP_CLOSED }, POP);
       panel.hidden = !open;
+    };
+
+    const setOpen = (next: boolean): void => {
+      if (next === open) {
+        return;
+      }
+
+      open = next;
+      panel.inert = !open;
       trigger.setAttribute("aria-expanded", String(open));
+
+      if (open) {
+        animateOpen();
+      } else {
+        void animateClosed();
+      }
     };
 
     trigger.addEventListener(
       "click",
       () => {
-        setOpen(panel.hidden);
+        setOpen(!open);
       },
       { signal }
     );
@@ -295,7 +303,7 @@ const rowClass =
     document.addEventListener(
       "keydown",
       (event) => {
-        if (!panel.hidden) {
+        if (open) {
           onKeydown(event);
         }
       },

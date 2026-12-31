@@ -1,9 +1,9 @@
 ---
 import { mcpToolCount } from "../../lib/marketing-data.ts";
 import ButtonLink from "../primitives/button-link.astro";
+import ConnectPealMenu from "../primitives/connect-peal-menu.astro";
 import LightBeams from "../primitives/light-beams.astro";
 import RevealWords from "../primitives/reveal-words.astro";
-import ConnectPealMenu from "../primitives/connect-peal-menu.astro";
 import AdsApprovals from "../showcase/ads-approvals.astro";
 import AgentTerminal from "../showcase/agent-terminal.astro";
 import AnalyticsResults from "../showcase/analytics-results.astro";
@@ -115,11 +115,15 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 
 <section class="relative w-full">
   <LightBeams scene="hero" class="inset-x-0 top-0 h-[1100px] lg:h-[1212px]" />
-  <div class="border-border relative mx-auto max-w-rail border-b px-gutter pt-20 pb-8 lg:pt-40">
+  <div class="border-border max-w-rail px-gutter relative mx-auto border-b pt-20 pb-8 lg:pt-40">
     <div class="lg:max-w-[912px]">
       <h1 class="text-foreground text-[48px] leading-[55.2px] font-medium tracking-[-1.229px] lg:text-[64px] lg:leading-[73.6px] lg:tracking-[-1.638px]">
-        <span class="md:block"><RevealWords phrases={["Turn agents"]} /></span>{" "}
-        <span class="md:block"><RevealWords phrases={["into marketers"]} from={100} /></span>
+        <span class="md:block">
+          <RevealWords phrases={["Turn agents"]} />
+        </span>{" "}
+        <span class="md:block">
+          <RevealWords phrases={["into marketers"]} from={100} />
+        </span>
       </h1>
       <p class="text-muted-foreground mt-4 text-[16px] leading-[24px]">
         <RevealWords phrases={subtitle} />
@@ -133,10 +137,24 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
     </div>
   </div>
 
-  <peal-home-tabs class="relative mx-auto block max-w-rail">
+  <peal-home-tabs class="max-w-rail relative mx-auto block">
+    <!-- Outside the strip, so a link to one scrolls the page and never the strip. -->
+    {tabs.map(({ id }) => (
+      <span
+        id={id}
+        aria-hidden="true"
+        class="absolute top-0 left-0 scroll-mt-(--site-header-height)"
+      ></span>
+    ))}
     <!-- The page's rails, over the tabs so a hovered one doesn't cover them. -->
-    <div aria-hidden="true" class="border-rail pointer-events-none absolute inset-0 z-[1] hidden border-x xl:block"></div>
-    <div data-strip class="overflow-x-auto [scrollbar-width:none] md:overflow-visible">
+    <div
+      aria-hidden="true"
+      class="border-rail pointer-events-none absolute inset-0 z-[1] hidden border-x xl:block"
+    ></div>
+    <div
+      data-strip
+      class="[scrollbar-width:none] overflow-x-auto overscroll-x-contain md:overflow-visible"
+    >
       <div
         role="tablist"
         aria-label="What you can do with Peal"
@@ -151,11 +169,10 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             aria-controls={`${tab.id}-panel`}
             aria-selected={index === 0 ? "true" : "false"}
             tabindex={index === 0 ? "0" : "-1"}
-            class="group border-border md:hover:bg-white/95 relative w-[250px] shrink-0 cursor-pointer border-l bg-white/88 px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink"
+            class="group border-border relative w-[250px] shrink-0 cursor-pointer border-l bg-white/88 px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink md:hover:bg-[#fafafa]/95"
           >
-            <span id={tab.id} aria-hidden="true" class="absolute top-0 left-0 scroll-mt-(--site-header-height)"></span>
             <span class="flex flex-wrap justify-between gap-1">
-              <span class="text-muted-foreground group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150">
+              <span class="text-muted-foreground group-hover:text-foreground group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]">
                 {tab.title}
               </span>
               {"tag" in tab && (
@@ -170,7 +187,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             <span
               aria-hidden="true"
               data-progress
-              class="bg-foreground absolute inset-x-0 bottom-0 hidden h-[2px] origin-left group-aria-selected:block"
+              class="bg-foreground absolute inset-x-0 bottom-0 hidden h-[2px] origin-left [transform:scaleX(0)] group-aria-selected:block noscript:transform-none"
             ></span>
           </button>
         ))}
@@ -186,13 +203,20 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             aria-labelledby={`${tab.id}-tab`}
             tabindex="0"
             inert={index !== 0}
-            class="absolute inset-0 overflow-hidden transition-[opacity,translate,scale,visibility] duration-350 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2840bd] inert:invisible inert:translate-y-2.5 inert:scale-[0.99] inert:opacity-0 motion-reduce:transition-none"
+            style={
+              index === 0
+                ? "transform: translateY(0px) scale(1)"
+                : "opacity: 0; transform: translateY(10px) scale(0.99)"
+            }
+            class="absolute inset-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2840bd]"
           >
             <div role="img" aria-label={tab.picture} class="absolute inset-0">
               <div aria-hidden="true" class="absolute inset-0">
                 {tab.id === "publish" && (
                   <>
-                    <div class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[1060px]`}>
+                    <div
+                      class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[1060px]`}
+                    >
                       <PublishCalendar />
                     </div>
                     <div class="absolute top-[97px] left-[96px] space-y-2.5">
@@ -203,27 +227,44 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
                     <div class="absolute top-[428px] left-[588px]">
                       <ReviewPage />
                     </div>
-                    <svg width="60" height="540" viewBox="0 0 60 540" class="absolute top-0 left-[517px] text-[#71717a]" fill="none" stroke="currentColor">
+                    <svg
+                      width="60"
+                      height="540"
+                      viewBox="0 0 60 540"
+                      class="absolute top-0 left-[517px] text-[#71717a]"
+                      fill="none"
+                      stroke="currentColor"
+                    >
                       <path d="M10.5 115.5H28.5V179.5H46.5M46.5 174V185"></path>
                       <path d="M10.5 353.5H28.5V286.5H46.5M46.5 281V292"></path>
                       <path d="M10.5 473.5H46.5M46.5 468V479"></path>
-                      <path d="M10.5 113l2.5 2.5-2.5 2.5L8 115.5zM10.5 351l2.5 2.5-2.5 2.5L8 353.5zM10.5 471l2.5 2.5-2.5 2.5L8 473.5z" fill="currentColor" stroke="none"></path>
+                      <path
+                        d="M10.5 113l2.5 2.5-2.5 2.5L8 115.5zM10.5 351l2.5 2.5-2.5 2.5L8 353.5zM10.5 471l2.5 2.5-2.5 2.5L8 473.5z"
+                        fill="currentColor"
+                        stroke="none"
+                      ></path>
                     </svg>
                   </>
                 )}
                 {tab.id === "ads" && (
-                  <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}>
+                  <div
+                    class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}
+                  >
                     <AdsApprovals pointer />
                   </div>
                 )}
                 {tab.id === "analytics" && (
-                  <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}>
+                  <div
+                    class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}
+                  >
                     <AnalyticsResults />
                   </div>
                 )}
                 {tab.id === "agents" && (
                   <>
-                    <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px] border border-white bg-[#f7f7f7]`}></div>
+                    <div
+                      class={`${windowClass} top-16 left-16 h-[723px] w-[1128px] border border-white bg-[#f7f7f7]`}
+                    ></div>
                     <div class="absolute top-[112px] left-1/2 -translate-x-1/2 max-md:left-6 max-md:translate-x-0">
                       <AgentTerminal />
                     </div>
@@ -231,15 +272,34 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
                 )}
                 {tab.id === "developers" && (
                   <>
-                    <div class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[724px]`}>
-                      <AdsApprovals only="budget" proposer={'an agent (API key "Budget script")'} />
+                    <div
+                      class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[724px]`}
+                    >
+                      <AdsApprovals
+                        only="budget"
+                        proposer={'an agent (API key "Budget script")'}
+                      />
                     </div>
                     <div class="absolute top-[97px] left-[96px]">
-                      <CodeWindow code={proposeCode} file="scripts/propose-budget.ts" />
+                      <CodeWindow
+                        code={proposeCode}
+                        file="scripts/propose-budget.ts"
+                      />
                     </div>
-                    <svg width="60" height="540" viewBox="0 0 60 540" class="absolute top-0 left-[517px] text-[#71717a]" fill="none" stroke="currentColor">
+                    <svg
+                      width="60"
+                      height="540"
+                      viewBox="0 0 60 540"
+                      class="absolute top-0 left-[517px] text-[#71717a]"
+                      fill="none"
+                      stroke="currentColor"
+                    >
                       <path d="M10.5 257.5H46.5M46.5 252V263"></path>
-                      <path d="M10.5 255l2.5 2.5-2.5 2.5L8 257.5z" fill="currentColor" stroke="none"></path>
+                      <path
+                        d="M10.5 255l2.5 2.5-2.5 2.5L8 257.5z"
+                        fill="currentColor"
+                        stroke="none"
+                      ></path>
                     </svg>
                   </>
                 )}
@@ -253,22 +313,32 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 </section>
 
 <script>
+  import { inView } from "motion";
+
+  import { play, prefersStill } from "../../lib/motion.ts";
   import { wireTabList } from "../../lib/tab-list.ts";
 
-  const SHOWN_FOR_MS = 7000;
+  const SHOWN_FOR_SECONDS = 7;
 
-  const reducedMotion = (): boolean =>
-    globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const PANEL_FADE = { duration: 0.35, ease: "easeOut" } as const;
+
+  /** Both states are also in the markup, so only one panel shows before this runs. */
+  const PANEL_HIDDEN = {
+    opacity: 0,
+    transform: "translateY(10px) scale(0.99)",
+  };
+
+  const PANEL_SHOWN = { opacity: 1, transform: "translateY(0px) scale(1)" };
 
   /**
-   * The five tabs. Each shows for a few seconds until the reader picks one, which stops the rotation for good.
-   * It also waits while the reader looks at a panel, and never starts when they asked for less motion.
+   * The five tabs. Each shows for a few seconds, then the next one comes. The rotation waits while the reader
+   * points at the panel or moves with the keyboard, and never starts when they asked for less motion.
    */
   class PealHomeTabs extends HTMLElement {
     private controller: AbortController | null = null;
-    private chosen = false;
     private onScreen = false;
-    private progress: Animation | null = null;
+    private progress: ReturnType<typeof play> | null = null;
+    private shown = 0;
 
     connectedCallback(): void {
       this.controller?.abort();
@@ -279,6 +349,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 
       const select = wireTabList(this, signal, (selected) => {
         this.reveal(tabs[selected]);
+        this.swap(selected);
         this.start(tabs[selected], () => {
           select((selected + 1) % tabs.length);
         });
@@ -290,7 +361,6 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
         );
 
         if (linked !== -1) {
-          this.chosen = true;
           select(linked);
         }
       };
@@ -299,20 +369,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
         this.sync();
       };
 
-      // Before the tab list handles the event, so the new panel never gets a timer.
-      const choose = (event: Event): void => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest("[role=tab]") !== null
-        ) {
-          this.chosen = true;
-        }
-      };
-
-      this.addEventListener("click", choose, { capture: true, signal });
-      this.addEventListener("keydown", choose, { capture: true, signal });
-
-      for (const name of ["pointerenter", "pointerleave", "focusin"]) {
+      for (const name of ["pointerover", "pointerleave", "focusin"]) {
         this.addEventListener(name, sync, { signal });
       }
 
@@ -321,17 +378,22 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
       document.addEventListener("visibilitychange", sync, { signal });
       globalThis.addEventListener("hashchange", selectFromHash, { signal });
 
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          this.onScreen = entry?.isIntersecting === true;
+      const stopWatching = inView(
+        this,
+        () => {
+          this.onScreen = true;
           this.sync();
+
+          return () => {
+            this.onScreen = false;
+            this.sync();
+          };
         },
-        { threshold: 0.25 }
+        { amount: 0.2 }
       );
 
-      observer.observe(this);
       signal.addEventListener("abort", () => {
-        observer.disconnect();
+        stopWatching();
         this.progress?.cancel();
       });
 
@@ -344,52 +406,80 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
       this.controller = null;
     }
 
-    /** Brings the tab into the strip on a small screen, without moving the page. */
+    /** Brings the tab to the middle of the strip on a small screen, without moving the page. */
     private reveal(tab: HTMLElement | undefined): void {
       const strip = this.querySelector<HTMLElement>("[data-strip]");
 
       if (tab !== undefined && strip !== null) {
         strip.scrollTo({
-          behavior: reducedMotion() ? "auto" : "smooth",
-          left: tab.offsetLeft,
+          behavior: prefersStill() ? "auto" : "smooth",
+          left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2,
         });
       }
     }
 
+    /** Cross-fades from the panel on show, wherever it is in a fade that still runs. */
+    private swap(selected: number): void {
+      const panels = this.querySelectorAll("[role=tabpanel]");
+      const leaving = panels[this.shown];
+      const entering = panels[selected];
+
+      if (
+        leaving !== undefined &&
+        entering !== undefined &&
+        leaving !== entering
+      ) {
+        play(leaving, PANEL_HIDDEN, PANEL_FADE);
+        play(entering, PANEL_SHOWN, PANEL_FADE);
+        this.shown = selected;
+      }
+    }
+
     /** Fills the line under the tab, then moves on. */
-    private start(tab: HTMLElement | undefined, next: () => void): void {
+    private start(tab: HTMLElement | undefined, moveOn: () => void): void {
       this.progress?.cancel();
       this.progress = null;
 
       const line = tab?.querySelector("[data-progress]");
 
-      if (this.chosen || reducedMotion() || !line) {
+      if (!line) {
         return;
       }
 
-      this.progress = line.animate(
-        [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
-        { duration: SHOWN_FOR_MS, fill: "both" }
+      this.progress = play(
+        line,
+        { transform: ["scaleX(0)", "scaleX(1)"] },
+        {
+          duration: SHOWN_FOR_SECONDS,
+          ease: "linear",
+          onComplete: () => {
+            if (!prefersStill()) {
+              moveOn();
+            }
+          },
+        }
       );
-      this.progress.addEventListener("finish", next);
       this.sync();
     }
 
-    /** The reader points at the tabs, or moves through them with the keyboard. */
+    /** The reader points at the panel, or moves through the tabs with the keyboard. */
     private isInUse(): boolean {
+      // A finger leaves its last target hovered.
       const pointed = globalThis.matchMedia("(hover: hover)").matches
-        ? ":hover"
-        : ":focus-visible";
+        ? "[role=tabpanel]:hover, "
+        : "";
 
-      return (
-        this.matches(pointed) || this.querySelector(":focus-visible") !== null
-      );
+      return this.querySelector(`${pointed}:focus-visible`) !== null;
     }
 
     private sync(): void {
       const { progress } = this;
 
-      if (progress === null || progress.playState === "finished") {
+      if (
+        progress === null ||
+        progress.state === "finished" ||
+        prefersStill()
+      ) {
         return;
       }
 

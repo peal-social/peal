@@ -13,6 +13,7 @@ import EnterpriseSteps from "../components/blocks/enterprise-steps.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import Spine from "../components/blocks/spine.astro";
+import EnterpriseAgents from "../components/showcase/enterprise-agents.astro";
 import EnterpriseAudit from "../components/showcase/enterprise-audit.astro";
 import EnterpriseContainers from "../components/showcase/enterprise-containers.astro";
 import EnterpriseCustomers from "../components/showcase/enterprise-customers.astro";
@@ -140,7 +141,7 @@ const rowClass = "grid xl:grid-cols-2";
     <EnterpriseCard
       title="An API and signed webhooks"
       text={`Peal sends ${String(webhookEvents.length)} kinds of events to your systems, and signs each one so you can check where it came from.`}
-      alt="An approved ad change is sent to your endpoint as a signed webhook."
+      alt="An ad change sends your endpoint a signed webhook at each step, from proposed to verified."
     >
       <EnterpriseWebhooks />
     </EnterpriseCard>
@@ -160,6 +161,7 @@ const rowClass = "grid xl:grid-cols-2";
       alt="An agent reads post results, saves a draft, and proposes a budget change through Peal's MCP server."
     >
       <EnterpriseTerminal />
+      <EnterpriseAgents slot="controls" />
     </EnterpriseCard>
     <EnterpriseCard
       title="No price per seat"
@@ -201,3 +203,11 @@ const rowClass = "grid xl:grid-cols-2";
     ctaLabel="Talk to us"
   />
 </BaseLayout>
+
+<script>
+  import { pauseOffScreen, wakePictures } from "../lib/enterprise-art.ts";
+
+  wakePictures();
+
+  pauseOffScreen();
+</script>

@@ -55,16 +55,23 @@ const layers: readonly {
 ))}
 <div class="absolute top-[207px] left-0 w-16 border-t border-dashed border-white/25"></div>
 <div class="absolute top-[206px] left-24 h-0.5 w-36 bg-white/25"></div>
-<div class="art-wire top-[206px] left-24 h-0.5 w-36" style="--wait: 0.4s"></div>
+<div
+  class="art-wire top-[206px] left-24 h-0.5 w-36 origin-left"
+  data-wake="flow"
+  data-at="1200"
+></div>
 
-<div class="art-round art-lit absolute top-[190px] left-[63px] flex size-[34px] items-center justify-center">
+<div
+  class="art-round art-key absolute top-[190px] left-[63px] flex size-[34px] items-center justify-center"
+  data-wake="key"
+  data-at="500"
+>
+  <span class="art-light" data-wake="light" data-at="500" data-for="500"></span>
   <Icon name="bot" size={16} class="relative" />
 </div>
 
-<div
-  class="art-panel art-ring absolute top-[171px] left-[240px] flex h-[72px] w-[131px] flex-col items-center justify-center gap-1.5 rounded-[12px]"
-  style="--wait: 0.8s"
->
-  <EnterpriseTile icon="megaphone" wait={0.8} />
+<div class="art-panel absolute top-[171px] left-[240px] flex h-[72px] w-[131px] flex-col items-center justify-center gap-1.5 rounded-[12px]">
+  <EnterpriseTile icon="megaphone" at={2000} />
   <span class="text-[12px] leading-4 font-medium">Ad account</span>
+  <span class="art-ring" data-wake="glow" data-at="2000"></span>
 </div>

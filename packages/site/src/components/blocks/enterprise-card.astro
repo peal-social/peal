@@ -28,16 +28,15 @@ const { alt, link, text, title } = Astro.props;
     )}
   </div>
   <div class="pl-6 lg:pl-16">
-    <div
-      role="img"
-      aria-label={alt}
-      class="art h-[414px] overflow-hidden rounded-tl-[12px] bg-[#18181b] shadow-(--art-lift)"
-    >
-      <div
-        aria-hidden="true"
-        class="relative h-[414px] w-[576px] text-[#f4f4f5]"
-      >
-        <slot />
+    <div class="h-[414px] overflow-hidden rounded-tl-[12px] bg-[#18181b] shadow-(--art-lift)">
+      <div data-art class="relative h-[414px] w-[576px] text-[#f4f4f5]">
+        <div role="img" aria-label={alt}>
+          <div aria-hidden="true">
+            <slot />
+          </div>
+        </div>
+        <!-- Buttons of a picture go here, because a picture hides what is in it. -->
+        <slot name="controls" />
       </div>
     </div>
   </div>

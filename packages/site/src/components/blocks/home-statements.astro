@@ -41,46 +41,67 @@ const statements: readonly {
       <button
         type="button"
         data-statement
+        data-open={index === 0 ? "" : undefined}
+        style={{ flexGrow: index === 0 ? 1 : 0 }}
         aria-expanded={index === 0 ? "true" : "false"}
         aria-disabled={index === 0 ? "true" : "false"}
-        class="statement group bg-card shadow-button relative block shrink-0 basis-24 cursor-pointer overflow-hidden rounded-[8px] text-left aria-expanded:grow aria-expanded:cursor-default"
+        class="statement group bg-card shadow-button relative block shrink-0 basis-24 cursor-pointer overflow-hidden rounded-[8px] text-left data-open:cursor-default"
       >
+        {/* A gray tint under a white light from above. Both get stronger under the pointer, except on the
+            open panel of the narrow layout, which has nothing to open. */}
         <span
           aria-hidden="true"
-          class="absolute inset-0 bg-[linear-gradient(#fdfdfd,#f3f3f4)]"
+          class="absolute inset-0 bg-[#a1a1aa] opacity-8 transition-opacity duration-150 max-lg:group-not-data-open:group-hover:opacity-18 lg:group-hover:opacity-18"
+        ></span>
+        <span
+          aria-hidden="true"
+          class="absolute inset-0 bg-linear-to-b from-white/85 to-white/0 opacity-80 transition-opacity duration-150 max-lg:group-not-data-open:group-hover:opacity-100 lg:group-hover:opacity-100"
         ></span>
 
-        <span class="closed absolute inset-0 flex items-center gap-4 px-6 lg:flex-col-reverse lg:justify-between lg:px-0 lg:py-8">
+        <span class="closed absolute inset-x-0 top-0 flex h-24 items-center gap-4 px-6 lg:h-full lg:flex-col-reverse lg:justify-between lg:px-0 lg:py-8">
           <span class="text-muted-foreground flex size-10 items-center justify-center">
             <Icon name={icon} size={28} />
           </span>
-          <span class="text-foreground text-[16px] leading-[24px] font-medium whitespace-nowrap lg:[writing-mode:vertical-rl]">
+          <span
+            data-name
+            class="text-foreground text-[16px] leading-[24px] font-medium whitespace-nowrap lg:[writing-mode:vertical-rl]"
+          >
             {label}
           </span>
         </span>
 
-        <span class="open absolute top-0 left-0 flex flex-col items-center p-8 text-center lg:px-16">
+        <span class="open absolute top-0 left-0">
           <span
             aria-hidden="true"
-            class="part absolute inset-0 flex items-center justify-center overflow-hidden text-white"
+            data-mark
+            class="absolute inset-0 flex items-center justify-center overflow-hidden text-white"
           >
             <Icon name={icon} size={760} strokeWidth={2.75} />
           </span>
-          <span class="relative flex flex-1 flex-col items-center justify-center">
-            <span class="part soft text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
-              {intro}
+          <span
+            data-content
+            style={{ opacity: index === 0 ? 1 : 0 }}
+            class="relative flex h-full flex-col items-center p-8 text-center lg:px-16"
+          >
+            <span
+              data-row
+              class="flex flex-1 flex-col items-center justify-center"
+            >
+              <span class="text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
+                {intro}
+              </span>
+              <span class="text-foreground block max-w-[745px] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
+                {text}
+              </span>
             </span>
-            <span class="part soft text-foreground block max-w-[745px] [--wait:280ms] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
-              {text}
-            </span>
-          </span>
-          <span class="part relative flex h-10 items-center gap-4 [--wait:380ms]">
-            <span class="text-foreground flex size-10 items-center justify-center">
-              <Icon name={icon} size={28} />
-            </span>
-            <span class="bg-rail h-full w-px"></span>
-            <span class="text-foreground text-[16px] leading-[16px] font-medium">
-              {label}
+            <span data-row class="flex h-10 items-center gap-4">
+              <span class="text-foreground flex size-10 items-center justify-center">
+                <Icon name={icon} size={28} />
+              </span>
+              <span class="bg-rail h-full w-px"></span>
+              <span class="text-foreground text-[16px] leading-[16px] font-medium">
+                {label}
+              </span>
             </span>
           </span>
         </span>
@@ -100,52 +121,9 @@ const statements: readonly {
     height: calc(100cqh - 208px);
   }
 
-  .statement[aria-expanded="false"] .open,
-  .statement[aria-expanded="true"] .closed {
+  .statement:not([data-open]) .open,
+  .statement:is([data-open], [data-leaving]) .closed {
     visibility: hidden;
-    opacity: 0;
-  }
-
-  /* What leaves fades first, then the sides move, then the new text comes in part by part. */
-  @media (prefers-reduced-motion: no-preference) {
-    .statement {
-      transition: flex-grow 350ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
-    }
-
-    .open,
-    .closed {
-      transition:
-        opacity 180ms ease-out,
-        visibility 180ms;
-    }
-
-    .statement[aria-expanded="false"] .closed {
-      transition-delay: 180ms;
-    }
-
-    .part {
-      transition: opacity 432ms ease-out var(--wait, 180ms);
-    }
-
-    /* Only text blurs. Blurring the large mark costs too much on every frame. */
-    .part.soft {
-      transition:
-        opacity 432ms ease-out var(--wait, 180ms),
-        filter 720ms ease-out var(--wait, 180ms);
-    }
-
-    /* The parts reset once their panel is out of sight. */
-    .statement[aria-expanded="false"] .part {
-      opacity: 0;
-      transition: opacity 0ms 180ms;
-    }
-
-    .statement[aria-expanded="false"] .part.soft {
-      filter: blur(4px);
-      transition:
-        opacity 0ms 180ms,
-        filter 180ms ease-out;
-    }
   }
 
   @media (min-width: 1024px) {
@@ -157,15 +135,157 @@ const statements: readonly {
 </style>
 
 <script>
-  for (const root of document.querySelectorAll("[data-statements]")) {
-    const panels = [
-      ...root.querySelectorAll<HTMLButtonElement>("[data-statement]"),
-    ];
+  import { delay, press, stagger } from "motion";
 
-    const open = (selected: HTMLButtonElement): void => {
+  import { play, prefersStill } from "../../lib/motion";
+
+  const SETTLE = [0.22, 1, 0.36, 1] as const;
+
+  /** The panels trade places here, once the old text has mostly faded. */
+  const SWITCH_SECONDS = 0.16;
+
+  const FADE = { duration: 0.18, ease: SETTLE };
+  const SLIDE = { duration: 0.72, ease: SETTLE };
+
+  /** Wide panels grow sideways and their text follows. Narrow ones grow down, and it rises. */
+  const wide = globalThis.matchMedia("(min-width: 1024px)");
+
+  const partsOf = (panel: HTMLElement, selector: string): Element[] => [
+    ...panel.querySelectorAll(selector),
+  ];
+
+  /** Where text waits on one side of its place. 1 is the right side and -1 the left. */
+  const aside = (side: number, fall: number) =>
+    wide.matches
+      ? {
+          filter: "blur(4px)",
+          transform: `translate(${String(28 * side)}px, 0px)`,
+        }
+      : { filter: "blur(0px)", transform: `translate(0px, ${String(fall)}px)` };
+
+  const wireStatements = (panels: readonly HTMLButtonElement[]): void => {
+    let shown = panels.find((panel) => panel.dataset["open"] !== undefined);
+    let leaving: HTMLButtonElement | undefined;
+    let timers: readonly (() => void)[] = [];
+
+    const nameLeaving = (): void => {
+      if (leaving === undefined) {
+        return;
+      }
+
+      delete leaving.dataset["leaving"];
+
+      if (wide.matches && leaving !== shown) {
+        play(partsOf(leaving, "[data-name]"), { opacity: [0, 1] }, FADE);
+      }
+
+      leaving = undefined;
+    };
+
+    const grow = (next: HTMLButtonElement): void => {
+      shown = next;
+
       for (const panel of panels) {
-        panel.setAttribute("aria-expanded", String(panel === selected));
-        panel.setAttribute("aria-disabled", String(panel === selected));
+        panel.toggleAttribute("data-open", panel === next);
+        play(
+          panel,
+          { flexGrow: panel === next ? 1 : 0 },
+          wide.matches
+            ? { duration: 0.36, ease: SETTLE }
+            : { duration: 0.45, ease: [0.4, 0, 0.1, 1] }
+        );
+      }
+
+      play(partsOf(next, "[data-content]"), { opacity: 0 }, { duration: 0 });
+      play(partsOf(next, "[data-mark]"), { opacity: [1, 0] }, FADE);
+    };
+
+    const reveal = (next: HTMLButtonElement, side: number): void => {
+      const from = aside(side, 14);
+
+      nameLeaving();
+      play(partsOf(next, "[data-mark]"), { opacity: 1 }, FADE);
+      play(
+        partsOf(next, "[data-content]"),
+        {
+          filter: [from.filter, "blur(0px)"],
+          opacity: [0, 1],
+          transform: [from.transform, "translate(0px, 0px)"],
+        },
+        SLIDE
+      );
+      play(
+        partsOf(next, "[data-row]"),
+        {
+          opacity: [0, 1],
+          transform: [
+            wide.matches ? "translateY(0px)" : "translateY(6px)",
+            "translateY(0px)",
+          ],
+        },
+        {
+          delay: stagger(0.1, { startDelay: 0.1 }),
+          duration: 0.432,
+          ease: SETTLE,
+        }
+      );
+    };
+
+    /** Fades the text on show, and says which panel is open now. */
+    const leave = (
+      old: HTMLButtonElement,
+      next: HTMLButtonElement,
+      side: number
+    ): void => {
+      for (const cancel of timers) {
+        cancel();
+      }
+
+      nameLeaving();
+      leaving = old;
+      leaving.dataset["leaving"] = "";
+
+      for (const panel of panels) {
+        panel.setAttribute("aria-expanded", String(panel === next));
+        panel.setAttribute("aria-disabled", String(panel === next));
+      }
+
+      play(partsOf(old, "[data-mark]"), { opacity: 0 }, FADE);
+      play(
+        partsOf(old, "[data-content]"),
+        { ...aside(-side, 7), opacity: 0 },
+        SLIDE
+      );
+    };
+
+    const swap = (old: HTMLButtonElement, next: HTMLButtonElement): void => {
+      const side = panels.indexOf(next) > panels.indexOf(old) ? 1 : -1;
+
+      leave(old, next, side);
+
+      if (prefersStill()) {
+        grow(next);
+        reveal(next, side);
+
+        return;
+      }
+
+      timers = [
+        delay(() => {
+          grow(next);
+        }, SWITCH_SECONDS),
+        delay(
+          () => {
+            reveal(next, side);
+          },
+          wide.matches ? 0.32 : 0.28
+        ),
+      ];
+    };
+
+    const open = (next: HTMLButtonElement): void => {
+      if (shown !== undefined && shown !== next) {
+        swap(shown, next);
       }
     };
 
@@ -173,12 +293,25 @@ const statements: readonly {
       panel.addEventListener("click", () => {
         open(panel);
       });
-
-      panel.addEventListener("focus", () => {
-        if (panel.matches(":focus-visible")) {
-          open(panel);
-        }
-      });
     }
+
+    press([...panels], (panel) => {
+      if (wide.matches || panel === shown || prefersStill()) {
+        return;
+      }
+
+      // Two pixels are too few to show a curve, so this is one step.
+      panel.style.transform = "scale(0.995)";
+
+      return () => {
+        panel.style.transform = "";
+      };
+    });
+  };
+
+  for (const root of document.querySelectorAll("[data-statements]")) {
+    wireStatements([
+      ...root.querySelectorAll<HTMLButtonElement>("[data-statement]"),
+    ]);
   }
 </script>

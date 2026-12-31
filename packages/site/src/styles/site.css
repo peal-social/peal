@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Touch screens show hover styles too, so a tapped control answers. */
+@custom-variant hover (&:hover);
+
 /* A 40px touch area around a small control, without changing how it looks. */
 @utility tap {
   position: relative;
@@ -52,6 +55,7 @@
   --shadow-button: var(--lift-button);
   --shadow-button-primary: var(--lift-button-primary);
   --shadow-card: var(--lift-card);
+  --shadow-card-hover: var(--lift-card-hover);
   --shadow-window: var(--lift-window);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -167,6 +171,9 @@
   --lift-card:
     0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08),
     0 2px 4px 0 rgb(0 0 0 / 0.04);
+  --lift-card-hover:
+    0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08),
+    0 2px 8px 0 rgb(0 0 0 / 0.1);
   --lift-window:
     0 0 0 1px rgb(0 0 0 / 0.08), 0 500px 200px 0 rgb(0 0 0 / 0.01),
     0 281px 169px 0 rgb(0 0 0 / 0.05), 0 125px 125px 0 rgb(0 0 0 / 0.09),
@@ -214,6 +221,8 @@ html[data-page-surface="subtle"]:not(.dark) {
   --lift-window:
     0 0 0 1px rgb(255 255 255 / 0.1), 0 31px 69px 0 rgb(0 0 0 / 0.5);
   --lift-card: 0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 4px 0 rgb(0 0 0 / 0.4);
+  --lift-card-hover:
+    0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 8px 0 rgb(0 0 0 / 0.5);
 
   --peal-blue-accent: #6c83f3;
   --peal-blue-pill-bg: rgb(65 94 238 / 0.2);
@@ -263,7 +272,6 @@ html[data-page-tone="dark"] {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
   }
 
   html.dark {
@@ -383,6 +391,13 @@ html[data-page-tone="dark"] {
   );
 }
 
+/* Search and the docs menu hold the page still behind them. The room for the scrollbar stays, so
+   nothing moves sideways. */
+html:has(.holds-page[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 /* The docs bar sticks under the site header, and both side columns stick under the bar. */
 :root {
   --docs-top: 0px;
@@ -427,10 +442,17 @@ html[data-page-tone="dark"] {
 
 /* Code is dark on every page, whatever the theme. */
 .peal-code-frame {
+  /* The focus ring of a light page is too dark to see here. */
+  --peal-blue-accent: #6c83f3;
+
   overflow: hidden;
   border-radius: 8px;
   background-color: #18181b;
   color: rgb(255 255 255 / 0.88);
+}
+
+.peal-code-viewport > pre:focus-visible {
+  outline: 2px solid var(--peal-blue-accent);
 }
 
 .dark .peal-code-frame {
@@ -518,40 +540,17 @@ html[data-page-tone="dark"] {
   content: "❯" / "";
 }
 
-/* Zero-JS [data-copied="true"] / [data-copy-error="true"] icon & label cross-fade */
-.peal-copy-icon-default,
+/* The icon and the label of a copy button follow [data-copied] and [data-copy-error]. */
 .peal-copy-icon-copied,
-.peal-copy-icon-error {
-  transition:
-    opacity 150ms var(--ease-peal),
-    transform 150ms var(--ease-peal);
-}
-
-.peal-copy-icon-default {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.peal-copy-icon-copied,
-.peal-copy-icon-error {
-  opacity: 0;
-  transform: scale(0.75);
-}
-
+.peal-copy-icon-error,
 [data-copied="true"] .peal-copy-icon-default,
 [data-copy-error="true"] .peal-copy-icon-default {
   opacity: 0;
-  transform: scale(0.75);
 }
 
-[data-copied="true"] .peal-copy-icon-copied {
-  opacity: 1;
-  transform: scale(1);
-}
-
+[data-copied="true"] .peal-copy-icon-copied,
 [data-copy-error="true"] .peal-copy-icon-error {
   opacity: 1;
-  transform: scale(1);
 }
 
 .peal-copy-label-copied,
@@ -570,6 +569,80 @@ html[data-page-tone="dark"] {
 
 [data-copy-error="true"] .peal-copy-label-error {
   display: inline;
+}
+
+/* In the docs a copy button answers the pointer at once, like every other control there. */
+.peal-docs-columns [data-copy-trigger] {
+  transition: none;
+}
+
+/* The script puts it at the middle of the button's top edge. Like the pointer, it is for large screens. */
+.peal-copy-tooltip {
+  position: absolute;
+  inset: auto;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--monitor-surface-subtle);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 2px 4px 0 rgb(0 0 0 / 0.08),
+    0 4px 8px 0 rgb(0 0 0 / 0.08);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+  transition:
+    opacity 150ms ease-in,
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+
+.dark .peal-copy-tooltip {
+  box-shadow: var(--lift-card);
+}
+
+.peal-copy-tooltip:popover-open {
+  opacity: 1;
+  transition-timing-function: ease-out;
+}
+
+@starting-style {
+  .peal-copy-tooltip:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .peal-copy-tooltip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peal-copy-tooltip {
+    transition: none;
+  }
+}
+
+/* Something that comes into focus when it is first painted, or when a filter shows it again. It starts
+   almost clear, not clear, so the browser counts it as painted from the first frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .peal-focus-in {
+    animation: peal-focus-in var(--focus-in-for, 1000ms) ease-out
+      var(--focus-in-after, 0ms) backwards;
+  }
+}
+
+@keyframes peal-focus-in {
+  from {
+    opacity: 0.01;
+    filter: blur(5px);
+    transform: translateY(var(--focus-in-y, 0px));
+  }
 }
 
 /* Prevent transient color-transition desync when switching themes */
@@ -666,7 +739,7 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
     text-decoration: underline;
     text-decoration-color: var(--faint-foreground);
     text-underline-offset: 3px;
-    transition: text-decoration-color 150ms;
+    transition: text-decoration-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .docs-prose a:not(.not-prose a, [data-slot]):hover {
@@ -956,9 +1029,7 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   text-decoration: none;
   color: var(--muted-foreground);
   opacity: 0;
-  transition:
-    opacity 150ms var(--ease-peal),
-    color 150ms var(--ease-peal);
+  transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .docs-prose :is(h2, h3):hover a.peal-heading-anchor,
@@ -983,12 +1054,6 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .peal-copy-icon-default,
-  .peal-copy-icon-copied,
-  .peal-copy-icon-error {
-    transition: none;
   }
 }
 

@@ -3,9 +3,6 @@ import { enterpriseSteps } from "../../lib/enterprise-data.ts";
 import SectionFrame from "./section-frame.astro";
 
 const lastStep = enterpriseSteps.length - 1;
-
-/** How long each step takes on a phone, where its text is always in view. On wide screens they all take the same time. */
-const PHONE_MS = [1825, 2350, 2350, 1600];
 ---
 
 <!-- One step is lit at a time. Below 1024px, and without motion, every step can be read at once. -->
@@ -17,22 +14,24 @@ const PHONE_MS = [1825, 2350, 2350, 1600];
     {enterpriseSteps.map(({ text, title }, index) => (
       <li
         data-step
-        style={`--phone-ms: ${String(PHONE_MS[index] ?? 2000)}ms`}
         data-active={index === 0 ? "true" : "false"}
-        class="step relative pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
+        class="step relative cursor-pointer pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
       >
         <h3 class="title text-[16px] leading-6 font-medium lg:pb-6">
           <button
             type="button"
             aria-pressed={index === 0 ? "true" : "false"}
-            class="text-foreground cursor-pointer text-left"
+            class="text-foreground text-left"
           >
             {title}
           </button>
         </h3>
         <div
           aria-hidden="true"
-          class="absolute top-4 -bottom-1 left-[5px] w-0.5 lg:relative lg:inset-auto lg:flex lg:h-3 lg:w-full lg:items-center"
+          class:list={[
+            "absolute top-4 left-[5px] w-0.5 lg:relative lg:inset-auto lg:flex lg:h-3 lg:w-full lg:items-center",
+            index === lastStep ? "h-16" : "bottom-0",
+          ]}
         >
           <span
             class:list={[
@@ -41,8 +40,15 @@ const PHONE_MS = [1825, 2350, 2350, 1600];
             ]}
           >
             <span class="absolute inset-0 rounded-full bg-[#f4f4f5] opacity-20"></span>
-            <span class="fill absolute inset-0 rounded-full bg-[#f4f4f5]"></span>
+            <span
+              data-fill
+              class="fill absolute inset-0 rounded-full bg-[#f4f4f5]"
+            ></span>
           </span>
+          <span
+            data-ping
+            class="absolute -top-2.5 -left-[5px] size-3 rounded-full opacity-0 ring-1 ring-[#f4f4f5] lg:top-0 lg:left-0"
+          ></span>
           <span class="dot absolute -top-2.5 -left-[5px] size-3 rounded-full lg:top-0 lg:left-0"></span>
         </div>
         <p class="text text-muted-foreground pt-1 text-[14px] leading-[21px] lg:max-w-[276px] lg:pt-8 lg:pr-6">
@@ -55,16 +61,17 @@ const PHONE_MS = [1825, 2350, 2350, 1600];
 
 <style>
   .fade {
-    mask-image: linear-gradient(to right, #000 40%, transparent);
+    mask-image: linear-gradient(#000, transparent);
   }
 
   .dot {
     background-color: var(--art-panel);
     box-shadow: 0 0 0 2px #8f8f92;
-    transition: transform 300ms;
+    transition: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+    transition-property: transform, background-color, box-shadow;
   }
 
-  /* The fill slides in from behind this edge. Moving it is cheaper than changing its clip on every frame. */
+  /* The fill slides in from behind this edge. Moving it is cheaper than changing its size on every frame. */
   .bar {
     clip-path: inset(0 -16px -16px);
   }
@@ -80,160 +87,237 @@ const PHONE_MS = [1825, 2350, 2350, 1600];
   .step[data-active="true"] .dot {
     background-color: #f4f4f5;
     box-shadow: 0 0 0 2px #f4f4f5;
-    transform: scale(1.5);
+    transform: scale(1.25);
   }
 
   /* A quiet step keeps the least contrast that text may have, 4.5 to 1. */
   .title,
   .text {
-    transition:
-      opacity 500ms,
-      transform 500ms;
+    transition: opacity 500ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .step[data-active="false"] .title {
     opacity: 0.48;
   }
 
-  .step[data-active="false"]:hover .title {
-    opacity: 0.8;
-  }
-
   @media (max-width: 1023px) {
-    .fade {
-      mask-image: linear-gradient(#000 40%, transparent);
-    }
-
     .step[data-active="false"] .text {
       opacity: 0.75;
     }
   }
 
   @media (min-width: 1024px) {
+    .fade {
+      mask-image: linear-gradient(to right, #000, transparent);
+    }
+
     .bar {
       clip-path: inset(-16px -16px -16px 0);
     }
+
+    .step[data-active="true"] .dot {
+      transform: scale(1.5);
+    }
+
+    .step[data-active="false"]:hover .title {
+      opacity: 0.8;
+    }
   }
 
-  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  @media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .text {
+      transition: 500ms cubic-bezier(0, 0, 0.2, 1);
+      transition-property: opacity, transform, filter;
+    }
+
     .step[data-active="false"] .text {
       opacity: 0;
+      filter: blur(2px);
       transform: translateY(8px);
     }
-
-    .step[data-active="true"] .fill {
-      animation: step-fill 1100ms linear both;
-    }
   }
 
-  @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
-    .step[data-active="true"] .fill {
-      animation: step-fill-down var(--phone-ms) linear both;
-    }
-  }
-
-  /* A ring leaves the dot when its step starts. */
-  @media (prefers-reduced-motion: no-preference) {
-    .step[data-active="true"] .dot::after {
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background-color: #f4f4f5;
-      content: "";
-      animation: step-ping 900ms ease-out both;
-      pointer-events: none;
-    }
-  }
-
-  @keyframes step-ping {
-    from {
-      opacity: 0.8;
-      transform: scale(0.67);
-    }
-
-    to {
-      opacity: 0;
-      transform: scale(2.33);
-    }
-  }
-
-  @keyframes step-fill {
-    from {
-      transform: translateX(-100%);
-    }
-
-    to {
-      transform: none;
-    }
-  }
-
-  @keyframes step-fill-down {
-    from {
-      transform: translateY(-100%);
-    }
-
-    to {
-      transform: none;
+  @media (prefers-reduced-motion: reduce) {
+    .dot,
+    .title,
+    .text {
+      transition: none;
     }
   }
 </style>
 
 <script>
+  import type { AnimationPlaybackControls } from "motion";
+  import { inView } from "motion";
+
+  import { play, prefersStill } from "../../lib/motion.ts";
+
+  /** How fast the line fills, in pixels per second, and the least time it takes. */
+  const WIDE = { axis: "X", least: 0.5, speed: 260 } as const;
+  const NARROW = { axis: "Y", least: 1.2, speed: 40 } as const;
+
+  /** The last step stays for a moment before the first one starts again. */
+  const REST_SECONDS = 1;
+
+  /** A ring leaves the dot of the step that starts. */
+  const ping = (
+    ring: Element | undefined
+  ): AnimationPlaybackControls | undefined =>
+    ring &&
+    play(
+      ring,
+      { opacity: [0.8, 0], transform: ["scale(1)", "scale(3.5)"] },
+      { duration: 0.9, ease: "easeOut" }
+    );
+
+  const mark = (step: HTMLElement, isActive: boolean): void => {
+    step.dataset["active"] = String(isActive);
+    step
+      .querySelector("button")
+      ?.setAttribute("aria-pressed", String(isActive));
+  };
+
+  /** Fills a line at the same speed whatever its length, then rests on it. */
+  const fillLine = (
+    fill: HTMLElement,
+    isWide: boolean,
+    rest: number,
+    then: () => void
+  ): AnimationPlaybackControls => {
+    const { axis, least, speed } = isWide ? WIDE : NARROW;
+    const length = isWide ? fill.offsetWidth : fill.offsetHeight;
+    const seconds = Math.max(least, length / speed);
+
+    return play(
+      fill,
+      {
+        transform: [
+          `translate${axis}(-100%)`,
+          `translate${axis}(0%)`,
+          `translate${axis}(0%)`,
+        ],
+      },
+      {
+        duration: seconds + rest,
+        ease: "linear",
+        onComplete: then,
+        times: [0, seconds / (seconds + rest), 1],
+      }
+    );
+  };
+
   const wireSteps = (list: HTMLElement): void => {
     const steps = [...list.querySelectorAll<HTMLElement>("[data-step]")];
-    let active = 0;
+    const fills = [...list.querySelectorAll<HTMLElement>("[data-fill]")];
+    const rings = [...list.querySelectorAll("[data-ping]")];
+    const wide = globalThis.matchMedia("(min-width: 1024px)");
+    let current = 0;
+    let held: number | null = null;
+    let shown = 0;
     let isVisible = false;
-    let isDone = false;
+    let line: AnimationPlaybackControls | undefined;
+    let ring: AnimationPlaybackControls | undefined;
 
     const show = (next: number): void => {
-      if (next === active) {
+      if (next === shown) {
         return;
       }
 
-      active = next;
-      isDone = false;
+      shown = next;
 
       for (const [index, step] of steps.entries()) {
-        const isActive = String(index === next);
+        mark(step, index === next);
+      }
 
-        step.dataset["active"] = isActive;
-        step.querySelector("button")?.setAttribute("aria-pressed", isActive);
+      // The ring belongs to the lit step, so it goes when the step does.
+      ring?.cancel();
+      ring = ping(rings[next]);
+    };
+
+    const restAfter = (index: number): number =>
+      index === steps.length - 1 ? REST_SECONDS : 0;
+
+    const canRun = (): boolean => isVisible && held === null && !prefersStill();
+
+    const nextFill = (): HTMLElement | undefined =>
+      canRun() ? fills[current] : undefined;
+
+    // Fills the line of the current step, then moves on. A step that is held shows its line full.
+    const run = (): void => {
+      line?.cancel();
+      line = undefined;
+      show(held ?? current);
+
+      const fill = nextFill();
+
+      if (fill === undefined) {
+        return;
+      }
+
+      line = fillLine(fill, wide.matches, restAfter(current), () => {
+        current = (current + 1) % steps.length;
+        run();
+      });
+    };
+
+    const hold = (next: number | null): void => {
+      if (wide.matches && held !== next) {
+        held = next;
+        run();
+      }
+    };
+
+    const select = (next: number): void => {
+      if (current !== next) {
+        current = next;
+        run();
       }
     };
 
     for (const [index, step] of steps.entries()) {
-      const select = (): void => {
-        show(index);
-      };
-
-      step.addEventListener("pointerenter", select);
-      step.addEventListener("focusin", select);
-      step.addEventListener("click", select);
+      // A tap sends mouse events too, so it holds a step like the mouse does.
+      step.addEventListener("mouseenter", () => {
+        hold(index);
+      });
+      step.addEventListener("focusin", () => {
+        hold(index);
+      });
+      step.addEventListener("click", () => {
+        select(index);
+      });
     }
 
-    // Pointing at a step, or moving focus to it, keeps it open.
-    const advance = (): void => {
-      if (isDone && isVisible && !list.matches(":hover, :focus-within")) {
-        show((active + 1) % steps.length);
-      }
-    };
-
-    // Without motion no line fills, so no step ends by itself.
-    list.addEventListener("animationend", (event) => {
-      if (event.target instanceof Element && event.target.matches(".fill")) {
-        isDone = true;
-        advance();
+    // Going from one step to the next must not light the running step in between.
+    list.addEventListener("focusout", ({ relatedTarget }) => {
+      if (!(relatedTarget instanceof Node && list.contains(relatedTarget))) {
+        hold(null);
       }
     });
 
-    list.addEventListener("pointerleave", advance);
-    // The next element has focus only after this event.
-    list.addEventListener("focusout", () => setTimeout(advance, 0));
+    // The step that was held is the one that goes on.
+    list.addEventListener("mouseleave", () => {
+      current = held ?? current;
+      hold(null);
+    });
 
-    new IntersectionObserver((entries) => {
-      isVisible = entries.some((entry) => entry.isIntersecting);
-      advance();
-    }).observe(list);
+    wide.addEventListener("change", () => {
+      held = null;
+      run();
+    });
+
+    inView(
+      list,
+      () => {
+        isVisible = true;
+        run();
+
+        return () => {
+          isVisible = false;
+          run();
+        };
+      },
+      { amount: 0.5 }
+    );
   };
 
   for (const list of document.querySelectorAll<HTMLElement>("[data-steps]")) {

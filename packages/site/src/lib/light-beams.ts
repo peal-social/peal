@@ -1,3 +1,5 @@
+import { cancelFrame, frame, inView } from "motion";
+
 /**
  * Slanted beams of light in Peal's yellow, lavender, and blue, seen through ribbed glass. Drawn with
  * WebGL on a clear canvas, so any page color shows through. Without WebGL the canvas stays empty and
@@ -13,7 +15,8 @@ const isBeamScene = (value: string): value is BeamScene => value in SCENES;
 export const parseBeamScene = (value = "hero"): BeamScene =>
   isBeamScene(value) ? value : "hero";
 
-const FRAME_MS = 1000 / 30;
+/** Thirty frames a second. A bit under a thirtieth, because a frame can come slightly early. */
+const FRAME_MS = 30;
 const MAX_PIXEL_RATIO = 1.5;
 
 /** The still picture is a moment of the same scene, chosen because it looks good. */
@@ -234,13 +237,10 @@ export const runBeams = (
 
   const still = globalThis.matchMedia("(prefers-reduced-motion: reduce)");
   let onScreen = false;
-  let frame = 0;
   let last = 0;
   let seconds = STILL_SECONDS;
 
-  const tick = (now: number): void => {
-    frame = requestAnimationFrame(tick);
-
+  const tick = ({ timestamp: now }: { readonly timestamp: number }): void => {
     if (now - last >= FRAME_MS) {
       seconds += Math.min(now - last, 100) / 1000;
       last = now;
@@ -249,30 +249,34 @@ export const runBeams = (
   };
 
   const sync = (): void => {
-    cancelAnimationFrame(frame);
+    cancelFrame(tick);
 
     if (onScreen && !document.hidden && !still.matches) {
       last = performance.now();
-      frame = requestAnimationFrame(tick);
+      frame.render(tick, true);
     }
   };
 
-  const visible = new IntersectionObserver(([entry]) => {
-    onScreen = entry?.isIntersecting === true;
+  const stopWatching = inView(canvas, () => {
+    onScreen = true;
     sync();
+
+    return () => {
+      onScreen = false;
+      sync();
+    };
   });
 
   const resized = new ResizeObserver(() => {
     paint(seconds);
   });
 
-  visible.observe(canvas);
   resized.observe(canvas);
   document.addEventListener("visibilitychange", sync, { signal });
   still.addEventListener("change", sync, { signal });
   signal.addEventListener("abort", () => {
-    cancelAnimationFrame(frame);
-    visible.disconnect();
+    cancelFrame(tick);
+    stopWatching();
     resized.disconnect();
   });
 };

@@ -72,7 +72,8 @@ const faqSchemaJson = emitJsonLd
       </div>
       <a
         href={docsHref}
-        class="bg-surface-pill shadow-card hover:bg-card border-card flex items-center gap-3 rounded-[8px] border py-1 pr-3 pl-1 text-[12px] leading-[18px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+        data-faq-docs
+        class="bg-surface-pill shadow-card border-card hover:shadow-card-hover flex items-center gap-3 rounded-[8px] border py-1 pr-3 pl-1 text-[12px] leading-[18px] font-medium transition-shadow duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] dark:hover:shadow-[0_0_0_1px_rgb(255_255_255/0.1),0_2px_8px_0_rgb(0_0_0/0.48)]"
       >
         <svg
           aria-hidden="true"
@@ -123,27 +124,29 @@ const faqSchemaJson = emitJsonLd
       {items.map((item) => (
         <details
           name={`faq-${id ?? "questions"}`}
-          class="peal-faq-item group border-border open:bg-card border-t pb-[17px] transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
+          data-faq-item
+          class="group border-border hover:bg-surface-pill dark:hover:bg-card [&[open]:not([data-closing])]:bg-card border-t pb-[17px] transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
         >
           <summary
             class:list={[
-              "text-foreground hover:text-muted-foreground flex cursor-pointer list-none items-start gap-3 pt-8 pb-4 text-[16px] leading-6 font-medium transition-colors duration-150 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden",
+              "text-foreground relative flex cursor-pointer list-none items-start gap-3 pt-8 pb-4 text-[16px] leading-6 font-medium select-none after:absolute after:inset-x-0 after:top-full after:h-[17px] group-open:after:hidden focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden",
               rowMargin,
             ]}
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 15 15"
-              width="15"
-              height="15"
-              fill="currentColor"
-              class="text-muted-foreground mt-1 shrink-0 transition-[rotate] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] group-open:-rotate-90 motion-reduce:transition-none"
-            >
-              <path d="M6 4.6v5.8a.5.5 0 0 0 .8.4l3.5-2.9a.5.5 0 0 0 0-.8L6.8 4.2a.5.5 0 0 0-.8.4Z"></path>
-            </svg>
+            <span class="text-muted-foreground mt-1 shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] group-[[open]:not([data-closing])]:[transform:rotate(-90deg)] motion-reduce:transition-none">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 15 15"
+                width="15"
+                height="15"
+                fill="currentColor"
+              >
+                <path d="M6 4.6v5.8a.5.5 0 0 0 .8.4l3.5-2.9a.5.5 0 0 0 0-.8L6.8 4.2a.5.5 0 0 0-.8.4Z"></path>
+              </svg>
+            </span>
             <span class="min-w-0 flex-1">{item.question}</span>
           </summary>
-          <div class="min-h-0 overflow-hidden">
+          <div class="overflow-hidden">
             <div
               class:list={[
                 "text-muted-foreground flex flex-col gap-4 pb-4 text-[16px] leading-6 font-medium",
@@ -164,26 +167,21 @@ const faqSchemaJson = emitJsonLd
   </div>
 </SectionFrame>
 
-<style>
-  /* The answer opens from a row with no height, which every current browser can animate. */
-  @media (prefers-reduced-motion: no-preference) {
-    .peal-faq-item::details-content {
-      display: grid;
-      grid-template-rows: 0fr;
-      opacity: 0;
-      transition:
-        grid-template-rows 300ms cubic-bezier(0.25, 0.1, 0.35, 1),
-        opacity 300ms cubic-bezier(0.25, 0.1, 0.35, 1),
-        content-visibility 300ms allow-discrete;
-    }
-
-    .peal-faq-item[open]::details-content {
-      grid-template-rows: 1fr;
-      opacity: 1;
-    }
-  }
-</style>
-
 {faqSchemaJson !== null && (
   <script is:inline type="application/ld+json" set:html={faqSchemaJson} />
 )}
+
+<script>
+  import { animateDetails } from "../../lib/details.ts";
+  import { leanToPointer } from "../../lib/lean.ts";
+
+  animateDetails(
+    document.querySelectorAll<HTMLDetailsElement>("[data-faq-item]")
+  );
+
+  const card = document.querySelector<HTMLElement>("[data-faq-docs]");
+
+  if (card?.parentElement) {
+    leanToPointer(card, card.parentElement);
+  }
+</script>

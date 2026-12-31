@@ -1,0 +1,73 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+
+const agents: readonly {
+  readonly color?: string;
+  readonly logo: BrandLogoId;
+  readonly name: string;
+}[] = [
+  { color: "#d97757", logo: "claude", name: "Claude" },
+  { logo: "cursor", name: "Cursor" },
+  { logo: "openai", name: "Codex" },
+];
+---
+
+<!-- Picks the agent in the terminal picture above, and plays the picture again. -->
+<div
+  role="group"
+  aria-label="Agent in the picture"
+  data-agents
+  class="absolute top-[343px] left-7 flex gap-1.5"
+>
+  {agents.map(({ color, logo, name }, index) => (
+    <button
+      type="button"
+      aria-pressed={index === 0 ? "true" : "false"}
+      class="art-panel art-agent relative flex h-[60px] w-[68px] flex-col items-center justify-center gap-1.5 text-[10px] leading-3"
+      style={color === undefined ? undefined : `--agent: ${color}`}
+    >
+      <span data-name class="contents">
+        <BrandLogo logo={logo} size={16} />
+        {name}
+      </span>
+      <span class="art-ring"></span>
+    </button>
+  ))}
+</div>
+
+<script>
+  import { replayPicture } from "../../lib/enterprise-art.ts";
+
+  const copyContent = (from: Element | null, to: Element | null): void => {
+    if (from !== null) {
+      to?.replaceChildren(...from.cloneNode(true).childNodes);
+    }
+  };
+
+  const pick = (button: HTMLButtonElement, picture: HTMLElement): void => {
+    for (const other of picture.querySelectorAll("[data-agents] button")) {
+      other.setAttribute("aria-pressed", String(other === button));
+    }
+
+    // The terminal shows the same logo and name as the button.
+    copyContent(
+      button.querySelector("[data-name]"),
+      picture.querySelector("[data-agent]")
+    );
+    replayPicture(picture);
+  };
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-agents] button"
+  )) {
+    const picture = button.closest<HTMLElement>("[data-art]");
+
+    if (picture !== null) {
+      button.addEventListener("click", () => {
+        pick(button, picture);
+      });
+    }
+  }
+</script>

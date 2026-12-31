@@ -38,7 +38,7 @@ const { class: className, placeholder = "Filter variables" } = Astro.props;
           data-env-filter-clear
           aria-label="Clear variable filter"
           hidden
-          class="tap text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] transition-colors duration-150"
+          class="tap text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px]"
         >
           <Icon name="x" size={15} />
         </button>
@@ -50,7 +50,7 @@ const { class: className, placeholder = "Filter variables" } = Astro.props;
           data-slot="button"
           data-env-filter-required
           aria-pressed="false"
-          class="tap bg-card text-foreground shadow-button hover:bg-surface-pill aria-pressed:bg-primary aria-pressed:text-primary-foreground inline-flex h-7 h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 select-none"
+          class="tap bg-card text-foreground shadow-button hover:bg-surface-pill aria-pressed:bg-primary aria-pressed:text-primary-foreground inline-flex h-7 h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap select-none"
         >
           <Icon name="filter" size={15} />
           <span>Required only</span>
@@ -86,7 +86,7 @@ const { class: className, placeholder = "Filter variables" } = Astro.props;
       type="button"
       data-slot="button"
       data-env-filter-reset
-      class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150"
+      class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap"
     >
       <Icon name="refreshCw" size={15} />
       <span>Reset filters</span>

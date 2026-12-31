@@ -61,7 +61,6 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
     data-slot={isIconOnly ? "icon-button" : "button"}
     data-copy-trigger
     aria-label={resolvedAriaLabel}
-    title={isIconOnly ? (ariaLabel ?? label) : undefined}
     class={cn(
       "tap inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[13px] leading-[20px] font-medium whitespace-nowrap select-none",
       "transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]",
@@ -100,11 +99,67 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
       </>
     )}
   </button>
+  {isIconOnly && (
+    <span
+      popover="manual"
+      aria-hidden="true"
+      data-copy-tooltip
+      class="peal-copy-tooltip"
+    >
+      <span class="peal-copy-label-default">Copy</span>
+      <span class="peal-copy-label-copied">Copied</span>
+      <span class="peal-copy-label-error">Copy failed</span>
+    </span>
+  )}
   <span class="sr-only" aria-live="polite" data-copy-status></span>
 </peal-copy-button>
 
 <script>
-  const RESET_DELAY_MS = 2000;
+  const COPIED_MS = 1000;
+  const ERROR_MS = 2000;
+
+  /** The tooltip sits in the top layer, because a code block cuts off what leaves its edges. */
+  const wireTooltip = (
+    trigger: HTMLElement,
+    tooltip: HTMLElement,
+    signal: AbortSignal
+  ): void => {
+    const show = (): void => {
+      const { left, top, width } = trigger.getBoundingClientRect();
+
+      tooltip.style.left = `${String(left + width / 2 + window.scrollX)}px`;
+      tooltip.style.top = `${String(top + window.scrollY)}px`;
+      tooltip.togglePopover(true);
+    };
+
+    const hide = (): void => {
+      tooltip.togglePopover(false);
+    };
+
+    trigger.addEventListener("pointerenter", show, { signal });
+    trigger.addEventListener("pointerleave", hide, { signal });
+    trigger.addEventListener("blur", hide, { signal });
+
+    trigger.addEventListener(
+      "focus",
+      () => {
+        if (trigger.matches(":focus-visible")) {
+          show();
+        }
+      },
+      { signal }
+    );
+
+    trigger.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          hide();
+        }
+      },
+      { signal }
+    );
+  };
 
   class PealCopyButton extends HTMLElement {
     private controller: AbortController | null = null;
@@ -123,6 +178,12 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
 
       if (trigger === null) {
         return;
+      }
+
+      const tooltip = this.querySelector<HTMLElement>("[data-copy-tooltip]");
+
+      if (tooltip !== null) {
+        wireTooltip(trigger, tooltip, signal);
       }
 
       const clearTimer = (): void => {
@@ -180,7 +241,7 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
             }
 
             this.resetTimer = null;
-          }, RESET_DELAY_MS);
+          }, ERROR_MS);
         };
 
         try {
@@ -214,7 +275,7 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
             }
 
             this.resetTimer = null;
-          }, RESET_DELAY_MS);
+          }, COPIED_MS);
         } catch {
           showError();
         }

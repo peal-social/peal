@@ -1,273 +1,150 @@
-/** Movement for the menus in the header. Each helper leaves the page in its final state when motion is off. */
+import type { AnimationOptions } from "motion";
 
-const EASE_IN_OUT = "cubic-bezier(0.42, 0, 0.58, 1)";
-const PANEL_MS = 270;
-const SHEET_MS = 200;
-const PILL_SHIFT_MS = 450;
+import { play } from "./motion.ts";
 
-const REST = { transform: "translateY(0)" };
-const SHRINK = [{ opacity: 1 }, { opacity: 0, transform: "scale(0.7)" }];
-const LEAVE = { duration: 100, easing: "ease-in" };
-const PILLS_AWAY = { opacity: 0, transform: "translateY(16px)" };
+/** How far the links of a panel travel while they fade. */
+const SHIFT_PX = 10;
 
-const prefersStill = (): boolean =>
-  globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const stop = (element: HTMLElement): void => {
-  for (const animation of element.getAnimations()) {
-    if (!(animation instanceof CSSTransition)) {
-      animation.cancel();
-    }
-  }
+const LINKS_IN: AnimationOptions = {
+  delay: 0.1,
+  duration: 0.2,
+  ease: "easeOut",
 };
 
-const move = (
-  element: HTMLElement,
-  frames: Keyframe[],
-  options: KeyframeAnimationOptions,
-  then?: () => void
-): void => {
-  stop(element);
+const OPEN: AnimationOptions = { duration: 0.25, ease: [0, 0, 0, 0.9] };
+const SWITCH: AnimationOptions = { duration: 0.25, ease: "easeOut" };
 
-  if (prefersStill()) {
-    then?.();
+const heightOf = (panel: HTMLElement | undefined): number =>
+  panel?.getBoundingClientRect().height ?? 0;
 
-    return;
-  }
+const move = (x: number, y = 0): string =>
+  `translate(${String(x)}px, ${String(y)}px)`;
 
-  const animation = element.animate(frames, options);
-
-  if (then !== undefined) {
-    animation.addEventListener("finish", then);
-  }
-};
-
-const pillsIn = (row: HTMLElement): HTMLElement[] => [
-  ...row.querySelectorAll<HTMLElement>("button:not([hidden])"),
+const linksOf = (panel: HTMLElement): HTMLElement[] => [
+  ...panel.querySelectorAll<HTMLElement>("[data-nav-content]"),
 ];
 
-const contentOf = (panel: HTMLElement): HTMLElement | null =>
-  panel.querySelector<HTMLElement>("[data-nav-content]");
+const isLeaving = (panel: HTMLElement): boolean =>
+  panel.dataset["leaving"] !== undefined;
 
-/** Opens a desktop panel from the height of the one it replaces, or closes it. */
-export const slidePanel = (
-  panel: HTMLElement,
-  from: number,
-  isOpen: boolean
-): void => {
-  const content = contentOf(panel);
+/** A move that another one interrupts never ends, so a panel that opens again is not hidden. */
+const closePanel = async (panel: HTMLElement): Promise<void> => {
+  panel.inert = true;
+  await play(panel, { height: "0px" }, { duration: 0.3, ease: "easeInOut" });
+  panel.hidden = true;
+};
+
+/** Fades the links of a panel out, over the panel that takes its place. */
+const fadeLinks = async (panel: HTMLElement, x: number): Promise<void> => {
+  panel.inert = true;
+  panel.dataset["leaving"] = "";
+  await play(
+    linksOf(panel),
+    { opacity: 0, transform: move(x) },
+    { duration: 0.1, ease: "easeIn" }
+  );
 
   delete panel.dataset["leaving"];
-  panel.hidden = false;
-  panel.inert = !isOpen;
+  panel.hidden = true;
+};
 
-  if (content !== null) {
-    stop(content);
-  }
+/** Brings the links of a panel in from one side, or from above when no menu was open. */
+const showLinks = (panel: HTMLElement, start: string): void => {
+  const isBack = isLeaving(panel);
 
-  stop(panel);
-
-  const heights = [from, isOpen ? panel.offsetHeight : 0];
-
-  move(
-    panel,
-    heights.map((height) => ({ height: `${String(height)}px` })),
+  void play(
+    linksOf(panel),
     {
-      duration: PANEL_MS,
-      easing: isOpen
-        ? "cubic-bezier(0, 0, 0.2, 1)"
-        : "cubic-bezier(0.4, 0, 0.6, 1)",
+      opacity: isBack ? 1 : [0, 1],
+      transform: isBack ? move(0) : [start, move(0)],
     },
-    () => {
-      panel.hidden = !isOpen;
-    }
-  );
-
-  if (isOpen && content !== null) {
-    move(content, [{ opacity: 0 }, { opacity: 1 }], {
-      delay: 100,
-      duration: 200,
-      easing: "ease-out",
-      fill: "backwards",
-    });
-  }
-};
-
-/** Fades the links of a desktop panel out, over the panel that takes its place. */
-export const fadePanel = (panel: HTMLElement, from: number): void => {
-  const height = `${String(from)}px`;
-
-  stop(panel);
-  panel.dataset["leaving"] = "";
-  panel.inert = true;
-  move(
-    panel,
-    [
-      { height, opacity: 1 },
-      { height, opacity: 0 },
-    ],
-    { duration: 100, easing: "ease-in" },
-    () => {
-      delete panel.dataset["leaving"];
-      panel.hidden = true;
-    }
+    LINKS_IN
   );
 };
 
-/** A button of the phone menu grows in and passes its size by a little. */
-const popPill = (pill: HTMLElement): void => {
-  move(
-    pill,
-    [
-      { opacity: 0, transform: "scale(0.7)" },
-      { offset: 0.33, transform: "scale(0.944)" },
-      { offset: 0.65, transform: "scale(1.02)" },
-      { opacity: 1, transform: "scale(1)" },
-    ],
-    { duration: 300, easing: "linear" }
-  );
-};
-
-/** The sheet comes up from the bottom, and its buttons grow in where they stay. */
-export const slideSheetIn = (
-  sheet: HTMLElement,
-  pills: HTMLElement | null
-): void => {
-  const options = { duration: SHEET_MS, easing: EASE_IN_OUT };
-
-  move(sheet, [{ transform: "translateY(100%)" }, REST], options);
-
-  if (pills !== null) {
-    move(pills, [PILLS_AWAY, { opacity: 1, ...REST }], options);
-
-    for (const pill of pillsIn(pills)) {
-      popPill(pill);
-    }
-  }
-};
-
-/** Runs `then` once the sheet is off the screen. */
-export const slideSheetOut = (
-  sheet: HTMLElement,
-  pills: HTMLElement | null,
-  then: () => void
-): void => {
-  const options: KeyframeAnimationOptions = {
-    duration: SHEET_MS,
-    easing: EASE_IN_OUT,
-    fill: "forwards",
-  };
-
-  if (pills !== null) {
-    move(pills, [{ opacity: 1, ...REST }, PILLS_AWAY], options);
-
-    for (const pill of pillsIn(pills)) {
-      move(pill, SHRINK, { ...LEAVE, fill: "forwards" });
-    }
-  }
-
-  move(sheet, [REST, { transform: "translateY(100%)" }], options, () => {
-    then();
-    stop(sheet);
-
-    if (pills !== null) {
-      stop(pills);
-
-      for (const pill of pillsIn(pills)) {
-        stop(pill);
-      }
-    }
-  });
-};
-
-/** Stops an element that is leaving and puts it back in the page. */
-export const settle = (element: HTMLElement, isHidden: boolean): void => {
-  stop(element);
-  element.removeAttribute("style");
-  element.hidden = isHidden;
-};
-
-/** Takes an element out of the layout where it stands, plays its exit, then hides it. */
-const leave = (
-  element: HTMLElement,
-  top: number,
-  frames: Keyframe[],
-  options: KeyframeAnimationOptions
-): void => {
-  const { offsetLeft, offsetWidth } = element;
-
-  Object.assign(element.style, {
-    left: `${String(offsetLeft)}px`,
-    pointerEvents: "none",
-    position: "absolute",
-    top: `${String(top)}px`,
-    width: `${String(offsetWidth)}px`,
-  });
-  move(element, frames, options, () => {
-    settle(element, true);
-  });
-};
-
-const at = (part: number, opacity: number): Keyframe => ({
-  opacity,
-  transform: `translateX(${String(part * 100)}%)`,
-});
-
-/** Slides one level of the phone menu out and the next one in. Deeper levels come from the right. */
-export const swapLevels = (
-  scroller: HTMLElement,
-  current: HTMLElement,
+/** Grows a panel, and the one it replaces, from the height that is on screen. */
+const growPanels = async (
   next: HTMLElement,
-  isDeeper: boolean
-): void => {
-  const side = isDeeper ? 1 : -1;
+  moving: HTMLElement[],
+  from: number,
+  options: AnimationOptions
+): Promise<void> => {
+  const [content] = linksOf(next);
 
-  const options = { duration: SHEET_MS, easing: EASE_IN_OUT };
-
-  settle(current, false);
-  settle(next, true);
-  leave(
-    current,
-    current.offsetTop - scroller.scrollTop,
-    [at(0, 1), at(-side, 0)],
+  await play(
+    moving,
+    { height: [`${String(from)}px`, `${String(heightOf(content))}px`] },
     options
   );
-  next.hidden = false;
-  scroller.scrollTo(0, 0);
-  move(next, [at(side, 0), at(0, 1)], options);
+
+  // From here the panel follows its content again, for example when the window gets narrower.
+  next.style.height = "";
 };
 
-/** Shows or hides the Back button, and moves Close to its new place. */
-export const togglePill = (
-  pill: HTMLElement,
-  neighbour: HTMLElement | null,
-  isShown: boolean
+const reveal = (panel: HTMLElement): void => {
+  delete panel.dataset["leaving"];
+  panel.hidden = false;
+  panel.inert = false;
+};
+
+/** Puts a panel in the place of another. The links slide the way the reader went. */
+const swapPanels = (
+  shown: HTMLElement,
+  next: HTMLElement,
+  isForward: boolean,
+  wasOpen: boolean
 ): void => {
-  const isStaying = !pill.hasAttribute("hidden") && pill.style.position === "";
+  const side = isForward ? SHIFT_PX : -SHIFT_PX;
 
-  if (isStaying === isShown) {
-    return;
-  }
+  void fadeLinks(shown, wasOpen ? -side : -SHIFT_PX);
+  showLinks(next, wasOpen ? move(side) : move(0, -SHIFT_PX));
+};
 
-  const before = neighbour?.offsetLeft ?? 0;
+const openPanel = (
+  panels: HTMLElement[],
+  next: HTMLElement,
+  shown: HTMLElement | undefined,
+  wasOpen: boolean
+): void => {
+  const from = heightOf(shown);
+  const options = wasOpen ? SWITCH : OPEN;
 
-  if (isShown) {
-    settle(pill, false);
-    popPill(pill);
-  } else {
-    leave(pill, pill.offsetTop, SHRINK, LEAVE);
-  }
-
-  if (neighbour !== null) {
-    move(
-      neighbour,
-      [
-        {
-          transform: `translateX(${String(before - neighbour.offsetLeft)}px)`,
-        },
-        { transform: "translateX(0)" },
-      ],
-      { duration: PILL_SHIFT_MS, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }
+  if (shown === undefined) {
+    showLinks(next, move(0, -SHIFT_PX));
+  } else if (shown !== next) {
+    swapPanels(
+      shown,
+      next,
+      panels.indexOf(shown) < panels.indexOf(next),
+      wasOpen
     );
+  }
+
+  reveal(next);
+  void growPanels(
+    next,
+    panels.filter((panel) => panel === next || panel === shown),
+    from,
+    options
+  );
+};
+
+/**
+ * Opens one of the header's panels, or closes them all. A panel grows from the height that is on
+ * screen. `wasOpen` says that the reader came from another menu: links then slide sideways.
+ */
+export const showPanel = (
+  panels: HTMLElement[],
+  next: HTMLElement | undefined,
+  wasOpen: boolean
+): void => {
+  const shown = panels.find(
+    (panel) => !panel.hasAttribute("hidden") && !isLeaving(panel)
+  );
+
+  if (next !== undefined) {
+    openPanel(panels, next, shown, wasOpen);
+  } else if (shown !== undefined) {
+    void closePanel(shown);
   }
 };

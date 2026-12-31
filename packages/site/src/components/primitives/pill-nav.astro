@@ -24,7 +24,7 @@ const { ariaLabel, class: className, items } = Astro.props;
           data-slot="tab"
           aria-current={item.active ? "page" : undefined}
           class={cn(
-            "inline-flex h-10 items-center gap-1.5 rounded-xs text-[13px] leading-[20px] font-medium whitespace-nowrap -outline-offset-2 transition-colors duration-150",
+            "inline-flex h-10 items-center gap-1.5 rounded-xs text-[13px] leading-[20px] font-medium whitespace-nowrap -outline-offset-2",
             item.active
               ? "text-foreground"
               : "text-muted-foreground hover:text-foreground"

@@ -15,288 +15,98 @@ export interface BlogCategoryTab {
 
 export interface Props {
   categories?: readonly BlogCategoryTab[];
-  clientFilter?: boolean;
   heading?: string;
   posts: readonly BlogPostSummary[];
 }
 
-const {
-  categories = [],
-  clientFilter = false,
-  heading = "Recent posts",
-  posts,
-} = Astro.props;
+const { categories = [], heading = "Recent posts", posts } = Astro.props;
 ---
 
-<peal-blog-grid
-  data-client-filter={clientFilter ? "true" : "false"}
-  class="block"
+<SectionFrame
+  wide
+  innerClass="flex flex-col gap-3 px-6 py-8 md:flex-row md:items-center md:justify-between lg:px-16"
 >
-  <SectionFrame
-    wide
-    innerClass="flex flex-col gap-3 px-6 py-8 md:flex-row md:items-center md:justify-between lg:px-16"
-  >
-    <h2 class="text-foreground-soft text-[24px] leading-[30px] font-medium tracking-[-0.23px] md:h-8">
-      {heading}
-    </h2>
+  <h2 class="text-foreground-soft text-[24px] leading-[30px] font-medium tracking-[-0.23px] md:h-8">
+    {heading}
+  </h2>
 
-    {categories.length > 0 && (
-      <div class="flex min-w-0 items-center gap-3">
-        <nav
-          aria-label="Blog categories"
-          class="-mx-6 flex min-w-0 gap-2 overflow-x-auto px-6 py-px [scrollbar-width:none] md:mx-0 md:px-px"
-        >
-          {categories.map((category) => (
-            <a
-              href={category.href}
-              aria-current={category.active === true ? "page" : undefined}
-              data-blog-category-tab={category.slug}
-              class={cn(
-                "inline-flex h-8 shrink-0 items-center rounded-full px-[13px] text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-150",
-                "text-faint hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
-              )}
-            >
-              {category.label}
-            </a>
-          ))}
-        </nav>
-        <div class="hidden items-center gap-6 lg:flex">
-          <span aria-hidden="true" class="h-4 w-px bg-border-hover"></span>
-          <button
-            type="button"
-            data-blog-search
-            class="bg-card text-faint shadow-button hover:bg-surface-pill flex h-8 w-[200px] cursor-pointer items-center gap-2 rounded-full px-2 text-[13px] leading-[20px] transition-colors duration-150"
+  {categories.length > 0 && (
+    <div class="flex min-w-0 items-center gap-3">
+      <nav
+        aria-label="Blog categories"
+        data-blog-categories
+        class="-mx-6 flex min-w-0 [scrollbar-width:none] gap-2 overflow-x-auto px-6 py-px md:mx-0 md:px-px"
+      >
+        {categories.map((category) => (
+          <a
+            href={category.href}
+            aria-current={category.active === true ? "page" : undefined}
+            class={cn(
+              "inline-flex h-8 shrink-0 items-center rounded-full px-[13px] text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-150",
+              "text-faint hover:bg-card aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
+            )}
           >
-            <Icon name="search" size={15} class="text-muted-foreground" />
-            Search
-          </button>
-        </div>
+            {category.label}
+          </a>
+        ))}
+      </nav>
+      <div class="hidden items-center gap-6 lg:flex">
+        <span aria-hidden="true" class="bg-border-hover h-4 w-px"></span>
+        <button
+          type="button"
+          data-blog-search
+          class="bg-card text-faint shadow-button hover:bg-surface-subtle flex h-8 w-[200px] cursor-text items-center gap-2 rounded-full px-2 text-[13px] leading-[20px] transition-colors duration-150 active:bg-[#e4e4e7]"
+        >
+          <Icon name="search" size={15} class="text-muted-foreground" />
+          Search
+        </button>
       </div>
-    )}
-  </SectionFrame>
-
-  <p aria-live="polite" data-blog-status class="sr-only"></p>
-
-  <SectionFrame wide innerClass="overflow-hidden">
-    <div class="-mr-px -mb-px grid md:grid-cols-2 xl:grid-cols-3">
-      {posts.map((post) => (
-        <PostCard
-          post={post}
-          data-blog-card
-          data-post-category={post.category}
-          class="border-border hover:bg-surface-pill border-b px-6 py-8 transition-colors duration-150 md:border-r lg:p-16 [&[hidden]]:hidden"
-        />
-      ))}
     </div>
+  )}
+</SectionFrame>
 
-    <div
-      data-blog-empty
-      hidden={posts.length > 0}
-      role="status"
-      class="flex flex-col items-center gap-2 px-6 py-32 text-center [&[hidden]]:hidden"
-    >
+<SectionFrame wide innerClass="overflow-hidden">
+  <div class="-mr-px -mb-px grid md:grid-cols-2 xl:grid-cols-3">
+    {posts.map((post) => (
+      <PostCard
+        post={post}
+        class="peal-focus-in border-border hover:bg-surface-pill border-b px-6 py-8 transition-colors duration-150 [--focus-in-for:200ms] md:border-r lg:p-16"
+      />
+    ))}
+  </div>
+
+  {posts.length === 0 && (
+    <div class="flex flex-col items-center gap-2 px-6 py-32 text-center">
       <p class="text-foreground text-[18px] leading-[27px] font-medium">
         No posts here yet
       </p>
       <a
         href="/blog"
-        data-blog-reset
         class="tap text-muted-foreground hover:text-foreground rounded-xs text-[14px] leading-[21px] font-medium transition-colors duration-150"
       >
         See all posts
       </a>
     </div>
-  </SectionFrame>
-</peal-blog-grid>
+  )}
+</SectionFrame>
 
 <script>
-  const setTabActiveState = (tab: HTMLAnchorElement, isActive: boolean): void => {
-    if (isActive) {
-      tab.setAttribute("aria-current", "page");
-    } else {
-      tab.removeAttribute("aria-current");
-    }
-  };
+  // On a narrow screen the chosen category can be past the edge of its row. Only the row scrolls.
+  const row = document.querySelector("[data-blog-categories]");
+  const chosen = row?.querySelector<HTMLElement>("[aria-current=page]");
 
-  const categoryFromLocation = (): string => {
-    const prefix = "/blog/category/";
+  if (row !== null && chosen) {
+    const { right } = chosen.getBoundingClientRect();
 
-    if (window.location.pathname.startsWith(prefix)) {
-      const slug = window.location.pathname
-        .slice(prefix.length)
-        .replace(/\/+$/u, "");
-
-      if (slug.length > 0) {
-        return slug;
-      }
-    }
-
-    return new URLSearchParams(window.location.search).get("category") ?? "all";
-  };
-
-  class PealBlogGrid extends HTMLElement {
-    private controller: AbortController | null = null;
-
-    connectedCallback(): void {
-      this.controller?.abort();
-      this.controller = new AbortController();
-      const { signal } = this.controller;
-
-      this.querySelector("[data-blog-search]")?.addEventListener(
-        "click",
-        () => {
-          window.dispatchEvent(new CustomEvent("peal:open-search"));
-        },
-        { signal }
-      );
-
-      if (this.dataset["clientFilter"] !== "true") {
-        return;
-      }
-
-      this.addEventListener(
-        "click",
-        (event) => {
-          this.handleClick(event);
-        },
-        { signal }
-      );
-
-      window.addEventListener(
-        "popstate",
-        () => {
-          this.applyCategory(categoryFromLocation(), false);
-        },
-        { signal }
-      );
-
-      const initialParams = new URLSearchParams(window.location.search);
-      const initialCategory = initialParams.get("category");
-
-      if (initialCategory !== null && initialCategory.length > 0) {
-        this.applyCategory(initialCategory, true);
-      }
-    }
-
-    disconnectedCallback(): void {
-      this.controller?.abort();
-      this.controller = null;
-    }
-
-    private handleClick(event: MouseEvent): void {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      ) {
-        return;
-      }
-
-      const resetLink =
-        event.target.closest<HTMLAnchorElement>("[data-blog-reset]");
-
-      if (resetLink !== null && this.contains(resetLink)) {
-        event.preventDefault();
-        this.applyCategory("all", true);
-
-        return;
-      }
-
-      const tab = event.target.closest<HTMLAnchorElement>(
-        "[data-blog-category-tab]"
-      );
-
-      if (tab === null || !this.contains(tab)) {
-        return;
-      }
-
-      const slug = tab.dataset["blogCategoryTab"] ?? "all";
-      event.preventDefault();
-      this.applyCategory(slug, true);
-    }
-
-    private applyCategory(rawSlug: string, shouldSyncUrl: boolean): void {
-      const slug = rawSlug.length > 0 ? rawSlug : "all";
-      this.syncCategoryTabs(slug);
-      const visibleCount = this.filterCategoryCards(slug);
-      this.updateCategoryStatus(slug, visibleCount);
-
-      if (shouldSyncUrl) {
-        this.syncCategoryUrl(slug);
-      }
-    }
-
-    private syncCategoryUrl(slug: string): void {
-      const matchingTab = this.querySelector<HTMLAnchorElement>(
-        `[data-blog-category-tab="${CSS.escape(slug)}"]`
-      );
-
-      const targetHref =
-        matchingTab?.getAttribute("href") ??
-        (slug === "all" ? "/blog" : `/blog/category/${slug}`);
-
-      const nextUrl = new URL(targetHref, window.location.origin);
-      const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
-      if (nextRelative !== currentRelative) {
-        window.history.replaceState(null, "", nextRelative);
-      }
-    }
-
-    private syncCategoryTabs(slug: string): void {
-      const tabs = this.querySelectorAll<HTMLAnchorElement>(
-        "[data-blog-category-tab]"
-      );
-
-      for (const tab of tabs) {
-        const tabSlug = tab.dataset["blogCategoryTab"] ?? "all";
-        setTabActiveState(tab, tabSlug === slug);
-      }
-    }
-
-    private filterCategoryCards(slug: string): number {
-      const cards = this.querySelectorAll<HTMLElement>("[data-blog-card]");
-      let visibleCount = 0;
-
-      for (const card of cards) {
-        const cardCategory = card.dataset["postCategory"] ?? "";
-        const isMatch = slug === "all" || cardCategory === slug;
-        card.hidden = !isMatch;
-
-        if (isMatch) {
-          visibleCount += 1;
-        }
-      }
-
-      return visibleCount;
-    }
-
-    private updateCategoryStatus(slug: string, visibleCount: number): void {
-      const emptyState = this.querySelector<HTMLElement>("[data-blog-empty]");
-
-      if (emptyState !== null) {
-        emptyState.hidden = visibleCount > 0;
-      }
-
-      const status = this.querySelector<HTMLElement>("[data-blog-status]");
-
-      if (status !== null) {
-        const noun = visibleCount === 1 ? "post" : "posts";
-
-        status.textContent =
-          slug === "all"
-            ? `Showing ${String(visibleCount)} ${noun}`
-            : `Showing ${String(visibleCount)} ${noun} in ${slug}`;
-      }
-    }
+    row.scrollLeft = Math.max(
+      0,
+      right - row.getBoundingClientRect().right + 24
+    );
   }
 
-  if (customElements.get("peal-blog-grid") === undefined) {
-    customElements.define("peal-blog-grid", PealBlogGrid);
+  for (const button of document.querySelectorAll("[data-blog-search]")) {
+    button.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("peal:open-search"));
+    });
   }
 </script>
