@@ -174,7 +174,7 @@ const createTableWrapper = (tableNode: HastNode): HastNode => ({
   properties: {
     ariaLabel: "Scrollable table",
     className: [WRAPPER_CLASS],
-    role: "region",
+    role: "group",
     tabIndex: 0,
   },
   tagName: "div",
@@ -213,7 +213,7 @@ const wrapTablesInTree = (node: HastNode): void => {
 
 /**
  * Zero-dependency rehype plugin that wraps bare `<table>` elements in
- * `<div class="docs-table-wrap" tabindex="0" role="region" aria-label="Scrollable table">`
+ * `<div class="docs-table-wrap" tabindex="0" role="group" aria-label="Scrollable table">`
  * unless their parent already carries `.docs-table-wrap`.
  * Inline code in those tables gets `<wbr>` hints, so long names wrap between words.
  */

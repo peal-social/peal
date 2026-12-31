@@ -466,7 +466,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "Referrer-Policy: strict-origin-when-cross-origin"
     );
     expect(headersFile).toContain(
-      "Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()"
+      "Permissions-Policy: camera=(), microphone=(), geolocation=()"
     );
     expect(headersFile).toContain("Content-Type: text/markdown; charset=utf-8");
     expect(headersFile).toContain("X-Robots-Tag: noindex");

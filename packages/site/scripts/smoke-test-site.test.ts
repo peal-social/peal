@@ -275,7 +275,7 @@ describe("smoke-test-site", () => {
         "strict-origin-when-cross-origin"
       );
       expect(headers.get("permissions-policy")).toBe(
-        "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+        "camera=(), microphone=(), geolocation=()"
       );
 
       if (route.endsWith(".md")) {
