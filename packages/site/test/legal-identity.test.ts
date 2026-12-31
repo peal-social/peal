@@ -542,6 +542,11 @@ describe("@peal/site legal operator identity", () => {
       "30 days",
       "5-day lifecycle",
       "4-day immutable object lock",
+      "every 12 hours",
+      "point-in-time recovery",
+      "2 days",
+      "eu-central-1",
+      "Cloudflare Containers",
       "AES-256-GCM",
       "PEAL_ENCRYPTION_KEY",
       "HumanSessionRequired",
@@ -558,6 +563,19 @@ describe("@peal/site legal operator identity", () => {
       "French law",
     ]) {
       expect(dpaText, token).toContain(token);
+    }
+
+    // PlanetScale's own backups also hold synced analytics, so every page that describes
+    // backups has to disclose them next to the encrypted exports in R2.
+    for (const page of ["dpa", "privacy-policy", "security"]) {
+      const text = normalizeHtmlText(
+        readRepo(`packages/site/src/pages/legal/${page}.astro`)
+      );
+
+      expect(text, page).toContain("every 12 hours");
+      expect(text, page).toContain("point-in-time recovery");
+      expect(text, page).toContain("2 days");
+      expect(text, page).toContain("every 6 hours");
     }
 
     if (!existsSync(path.join(siteRoot, "dist/index.html"))) {

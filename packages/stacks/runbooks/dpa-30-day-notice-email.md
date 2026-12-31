@@ -6,11 +6,12 @@
 
 1. Replace `[EFFECTIVE_DATE — at least 30 days after sending]` everywhere in this file. Count 30 full days from the day the last email goes out.
 2. Call +1 408 214 1997 to check that it still reaches PlanetScale. The legal notice shows it, and French law requires a working phone number for a host. The number comes from a PlanetScale guide dated March 2023; their website no longer lists one.
-3. Publish the planned change in Annex III on the day you send, because the agreement asks for both. The rest of the legal pages stay as they are until the move. Add this under the current Annex III table:
+3. Check on [dataprivacyframework.gov](https://www.dataprivacyframework.gov/list) that PlanetScale's EU–U.S. Data Privacy Framework status is `Active`. The email and the legal pages rely on it.
+4. Publish the planned change in Annex III on the day you send, because the agreement asks for both. The rest of the legal pages stay as they are until the move. Add this under the current Annex III table:
 
-   > **Planned change on [EFFECTIVE_DATE — at least 30 days after sending]:** PlanetScale, Inc. will host the PostgreSQL database in Frankfurt, Germany (AWS `eu-central-1`), with automatic full-database backups kept for 2 days. Cloudflare, Inc. will run the Peal Cloud servers on Cloudflare Containers in its European Union jurisdiction. They replace Scaleway SAS. PlanetScale is a United States company; transfers rely on the EU Standard Contractual Clauses and the EU–U.S. Data Privacy Framework.
+   > **Planned change on [EFFECTIVE_DATE — at least 30 days after sending]:** PlanetScale, Inc. will host the PostgreSQL database in Frankfurt, Germany (AWS `eu-central-1`), with automatic full-database backups (with point-in-time recovery) kept for 2 days and encrypted at rest by PlanetScale. Cloudflare, Inc. will run the Peal Cloud servers on Cloudflare Containers in its European Union jurisdiction. They replace Scaleway SAS, where the old database and its backups will be erased within 48 hours of the move. PlanetScale is a United States company; transfers rely on the EU Standard Contractual Clauses and the EU–U.S. Data Privacy Framework.
 
-4. Send it to every workspace owner, including owners of Free workspaces. Keep the list of recipients and the sending time.
+5. Send it to every workspace owner, including owners of Free workspaces. Keep the list of recipients and the sending time.
 
 ## The email
 
@@ -30,7 +31,7 @@ On [EFFECTIVE_DATE — at least 30 days after sending], Peal Cloud will move fro
 
 - PlanetScale, Inc. becomes a new sub-processor. It will host our PostgreSQL 18 database in Frankfurt, Germany (AWS eu-central-1).
 - Cloudflare, Inc., which already stores your media and our encrypted backups, will also run the Peal servers. They will run on Cloudflare Containers, restricted to the European Union.
-- Scaleway will stop hosting Peal Cloud. We will erase the old database and its backups there within 14 days of the move.
+- Scaleway will stop hosting Peal Cloud. We will delete the synced YouTube and X analytics from the old database on the day of the move, and erase that database and its backups there within 48 hours.
 
 **Where your data is**
 
@@ -42,8 +43,8 @@ PlanetScale and Cloudflare are US companies. If either has to process personal d
 
 We will have two sets of backups:
 
-- PlanetScale backs up the full database every 12 hours and keeps those backups for 2 days in Frankfurt. They include synced analytics.
-- We also export the database every 6 hours, encrypt the export with our own key, and keep it for 5 days in Cloudflare R2 in the EU. These exports leave out synced analytics, as they do now.
+- PlanetScale backs up the full database every 12 hours (with point-in-time recovery) and keeps those backups for 2 days in Frankfurt. They include synced analytics. PlanetScale encrypts them at rest.
+- We also export the database every 6 hours, encrypt the export with our own `age` key before it leaves our servers, and keep it for 5 days in Cloudflare R2 in the EU. These exports leave out synced analytics, as they do now.
 
 We will keep daily YouTube and X post metrics for 27 days instead of 29, so that copies in backups are also gone within 30 days.
 
@@ -57,8 +58,22 @@ Maxime Bourmaud
 President, Peal
 15 rue Paul Verlaine, 85710 La Garnache, France
 
+## Before the move
+
+- Merge the single-writer branch (Phase 0) into `main`, and `main` into this branch. Then run `bun run docs:generate` here, so that `PEAL_POSTGRES_MAX_CONNECTIONS` appears in `environment-variables.mdx`. Don't merge this branch into `main` yet: that starts a deploy of the website.
+- Update [restore-database.md](./restore-database.md) for PlanetScale: how to restore with point-in-time recovery, and how to restore an encrypted R2 export into PlanetScale. It must say to drop a damaged or restored PlanetScale branch that isn't in use within 24 hours. A branch restored from a 2-day-old backup can already hold YouTube and X metrics that are 29 days old.
+- Check that no custom backup schedule or protected backup exists in PlanetScale. Either would keep YouTube and X metrics past 30 days.
+
 ## On the day of the move
 
-- Merge and publish the updated legal, enterprise, and docs pages, with that day as "Last Update" on the DPA, privacy policy, legal notice, and security page, and in their Markdown versions (`packages/site/src/pages/legal/[slug].md.ts`).
-- Keep Scaleway SAS in Annex III and the privacy policy until its disks and backups are erased. The updated pages no longer list it, so add it back for those days or publish them after the erasure.
-- Check that no custom backup schedule or protected backup exists in PlanetScale. Either would keep YouTube and X metrics past 30 days.
+1. Merge this branch and publish the updated legal, enterprise, and docs pages the same day, once Peal runs on Cloudflare Containers and PlanetScale. Set "Last Update" to that day in each of these places:
+   - the DPA, privacy policy, legal notice, and security page in `packages/site/src/pages/legal/`
+   - their Markdown versions in `packages/site/src/pages/legal/[slug].md.ts`
+   - the Privacy policy entry of `legalHubItems` in `packages/site/src/lib/marketing-data.ts`, the only one of the four with a date there
+2. Check that Annex III and the privacy policy still show the temporary Scaleway SAS entry. The updated pages include it.
+3. As soon as the data in PlanetScale is checked, delete the synced YouTube and X analytics from the old Scaleway database. Peal must be stopped there, but PostgreSQL has to be running for this.
+
+## Within 48 hours of the move
+
+1. Erase the old Scaleway database volume and every backup or dump on that server. Metrics that were 27 days old at the move are then gone before day 30, and deleted data is gone within the 5 days we promise for backups and the 7 days we promise for YouTube. After this, you can only go back to Scaleway with a new export from PlanetScale.
+2. Right after that, remove the Scaleway SAS entry from `dpa.astro`, `privacy-policy.astro`, and the DPA summary in `[slug].md.ts`, set "Last Update" again, and publish.
