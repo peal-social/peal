@@ -468,17 +468,20 @@ const pillClass =
 </style>
 
 <script>
+  import { delay } from "motion";
+
   import { wireHeaderVisibility } from "../lib/header-visibility.ts";
   import { showPanel } from "../lib/menu-motion.ts";
   import { createMobileSheet } from "../lib/mobile-sheet.ts";
 
   interface MegaNavState {
     activeGroup: string | null;
-    closeTimer: number | null;
+    /** Calls off the closing that a leaving pointer asked for. */
+    cancelClose: () => void;
     openedByHover: boolean;
   }
 
-  const CLOSE_DELAY_MS = 100;
+  const CLOSE_DELAY_SECONDS = 0.1;
 
   let headerController: AbortController | null = null;
 
@@ -576,7 +579,7 @@ const pillClass =
 
       const navState: MegaNavState = {
         activeGroup: null,
-        closeTimer: null,
+        cancelClose: () => {},
         openedByHover: false,
       };
 
@@ -585,10 +588,7 @@ const pillClass =
       ];
 
       const clearCloseTimer = (): void => {
-        if (navState.closeTimer !== null) {
-          window.clearTimeout(navState.closeTimer);
-          navState.closeTimer = null;
-        }
+        navState.cancelClose();
       };
 
       signal.addEventListener("abort", clearCloseTimer, { once: true });
@@ -628,9 +628,9 @@ const pillClass =
 
       const scheduleClose = (): void => {
         clearCloseTimer();
-        navState.closeTimer = window.setTimeout(() => {
+        navState.cancelClose = delay(() => {
           setOpenGroup(null);
-        }, CLOSE_DELAY_MS);
+        }, CLOSE_DELAY_SECONDS);
       };
 
       const bindGroup = (group: HTMLElement): void => {
