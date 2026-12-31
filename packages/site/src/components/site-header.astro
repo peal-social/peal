@@ -903,18 +903,15 @@ const pillClass =
               return;
             }
 
-            const [first] = focusable;
-            const last = focusable.at(-1);
-            const active = document.activeElement;
-            const isInside = focusable.some((element) => element === active);
+            // Every step is ours, because Safari's own Tab skips links and would leave the menu.
+            const index = focusable.findIndex((element) =>
+              element.matches(":focus")
+            );
 
-            if (event.shiftKey && (active === first || !isInside)) {
-              event.preventDefault();
-              last?.focus();
-            } else if (!event.shiftKey && (active === last || !isInside)) {
-              event.preventDefault();
-              first?.focus();
-            }
+            const next = event.shiftKey ? Math.max(index, 0) - 1 : index + 1;
+
+            event.preventDefault();
+            focusable.at(next % focusable.length)?.focus();
           }
         },
         { signal }
