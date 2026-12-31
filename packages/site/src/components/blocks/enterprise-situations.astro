@@ -182,7 +182,10 @@ const sets = [false, false, true, false, false];
     const perSet = cards.length / SETS;
 
     const step = (): number => {
-      const [first = 0, second = 0] = cards.map((card) => card.offsetLeft);
+      // Whole pixels, as offsetLeft gives, add up to a wrong place after a few cards.
+      const [first = 0, second = 0] = cards.map(
+        (card) => card.getBoundingClientRect().left
+      );
 
       return second - first;
     };

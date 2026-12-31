@@ -34,6 +34,7 @@ const { categories = [], heading = "Recent posts", posts } = Astro.props;
     <div class="flex min-w-0 items-center gap-3">
       <nav
         aria-label="Blog categories"
+        data-blog-categories
         class="-mx-6 flex min-w-0 [scrollbar-width:none] gap-2 overflow-x-auto px-6 py-px md:mx-0 md:px-px"
       >
         {categories.map((category) => (
@@ -90,6 +91,15 @@ const { categories = [], heading = "Recent posts", posts } = Astro.props;
 </SectionFrame>
 
 <script>
+  // On a narrow screen the chosen category can be past the edge of its row.
+  document
+    .querySelector("[data-blog-categories] [aria-current=page]")
+    ?.scrollIntoView({
+      behavior: "instant",
+      block: "nearest",
+      inline: "nearest",
+    });
+
   for (const button of document.querySelectorAll("[data-blog-search]")) {
     button.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("peal:open-search"));

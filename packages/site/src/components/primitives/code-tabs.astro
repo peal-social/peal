@@ -375,7 +375,9 @@ const seedKey = hashSeed(
             }
 
             event.preventDefault();
-            selectAndBroadcast(targetId, true);
+            keepInPlace(button, () => {
+              selectAndBroadcast(targetId, true);
+            });
           },
           { signal }
         );

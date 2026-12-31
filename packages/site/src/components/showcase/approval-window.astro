@@ -189,6 +189,9 @@ const facts = [
     wasPast ? progress > 0.48 : progress >= 0.52;
 
   /** The answer takes the place of the question as the window passes the middle of the screen, both ways. */
+  // Phones show the corner of the window only, so they keep the answer.
+  const isWide = globalThis.matchMedia("(min-width: 768px)");
+
   const wireSwap = (
     stage: Element,
     asked: Element,
@@ -198,7 +201,7 @@ const facts = [
 
     scroll(
       (progress) => {
-        const next = isPast(progress, isApproved);
+        const next = !isWide.matches || isPast(progress, isApproved);
 
         if (next !== isApproved) {
           isApproved = next;

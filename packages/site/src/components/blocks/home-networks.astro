@@ -242,6 +242,13 @@ const networks: readonly Network[] = [
       row.scrollLeft = moved;
     };
 
+    // The second row is hidden from screen readers, so a tap opens its links without focusing them.
+    strip
+      .querySelector(".strip-copy")
+      ?.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+      });
+
     strip.addEventListener("touchstart", stop, { once: true, passive: true });
     strip.addEventListener("focusin", stop, { once: true });
   };
