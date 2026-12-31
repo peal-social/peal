@@ -461,7 +461,7 @@ export const globalStackProgram = Effect.gen(function* () {
           "Execute Cloudflare Managed Ruleset (excluding signed webhooks, SAML ACS, and user-text API/MCP writes)",
         enabled: true,
         expression:
-          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/api/mcp" "/rpc"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/v1/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))))',
+          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/api/mcp" "/rpc" "/rpc/"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/v1/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))))',
       },
       {
         action: "execute",
@@ -472,7 +472,7 @@ export const globalStackProgram = Effect.gen(function* () {
           "Execute Cloudflare OWASP Core Ruleset on public web/auth routes (excluding webhooks, OAuth/SAML/SCIM, user-text writes, SAML XML, PostHog relay, and media hosts)",
         enabled: true,
         expression:
-          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/connect/tiktok/callback" "/api/mcp" "/rpc"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/oauth/") or starts_with(http.request.uri.path, "/api/auth/callback/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/api/auth/sso/callback/") or starts_with(http.request.uri.path, "/api/auth/scim/") or starts_with(http.request.uri.path, "/v1/") or starts_with(http.request.uri.path, "/pulse/site/e/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))) or (http.request.method eq "PUT" and starts_with(http.request.uri.path, "/api/enterprise/") and http.request.uri.path contains "/saml") or http.host in {"media.peal.social" "staging-media.peal.social"})',
+          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/connect/tiktok/callback" "/api/mcp" "/rpc" "/rpc/"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/oauth/") or starts_with(http.request.uri.path, "/api/auth/callback/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/api/auth/sso/callback/") or starts_with(http.request.uri.path, "/api/auth/scim/") or starts_with(http.request.uri.path, "/v1/") or starts_with(http.request.uri.path, "/pulse/site/e/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))) or (http.request.method eq "PUT" and starts_with(http.request.uri.path, "/api/enterprise/") and http.request.uri.path contains "/saml") or http.host in {"media.peal.social" "staging-media.peal.social"})',
       },
     ],
     zone: pealZone,
@@ -566,7 +566,7 @@ export const globalStackProgram = Effect.gen(function* () {
           "Cap volumetric floods on public REST API, RPC, MCP, OAuth2 machine flows, and SCIM provisioning",
         enabled: true,
         expression:
-          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and (starts_with(http.request.uri.path, "/v1/") or http.request.uri.path in {"/rpc" "/api/mcp"} or starts_with(http.request.uri.path, "/api/auth/oauth2/") or starts_with(http.request.uri.path, "/api/auth/scim/"))',
+          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and (starts_with(http.request.uri.path, "/v1/") or http.request.uri.path in {"/rpc" "/rpc/" "/api/mcp"} or starts_with(http.request.uri.path, "/api/auth/oauth2/") or starts_with(http.request.uri.path, "/api/auth/scim/"))',
         ratelimit: {
           characteristics: ["cf.colo.id", "ip.src"],
           mitigationTimeout: 60,
