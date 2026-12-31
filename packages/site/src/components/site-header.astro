@@ -477,7 +477,7 @@ const pillClass =
   interface MegaNavState {
     activeGroup: string | null;
     /** Calls off the closing that a leaving pointer asked for. */
-    cancelClose: () => void;
+    cancelClose: (() => void) | undefined;
     openedByHover: boolean;
   }
 
@@ -579,7 +579,7 @@ const pillClass =
 
       const navState: MegaNavState = {
         activeGroup: null,
-        cancelClose: () => {},
+        cancelClose: undefined,
         openedByHover: false,
       };
 
@@ -588,7 +588,7 @@ const pillClass =
       ];
 
       const clearCloseTimer = (): void => {
-        navState.cancelClose();
+        navState.cancelClose?.();
       };
 
       signal.addEventListener("abort", clearCloseTimer, { once: true });
