@@ -236,6 +236,8 @@ export interface ApiReferenceEndpoint {
   readonly groupLabel: string;
   readonly groupSlug: string;
   readonly href: string;
+  /** Whether the TypeScript and Python SDKs have a method for it. */
+  readonly inSdk: boolean;
   readonly method: ApiEndpointMethod;
   readonly path: string;
   readonly pathParams: readonly ParamRow[];
@@ -676,6 +678,7 @@ interface RequestInput {
   readonly body: Json | undefined;
   readonly group: string;
   readonly httpMethod: string;
+  readonly inSdk: boolean;
   readonly path: string;
   readonly pathNames: readonly string[];
   readonly sdkMethod: string;
@@ -755,18 +758,22 @@ const buildRequestTabs = (
   input.access.kind === "session"
     ? []
     : [
-        {
-          code: typeScriptSample(input),
-          id: "ts",
-          label: "TypeScript",
-          lang: "ts",
-        },
-        {
-          code: pythonSample(input),
-          id: "py",
-          label: "Python",
-          lang: "python",
-        },
+        ...(input.inSdk
+          ? [
+              {
+                code: typeScriptSample(input),
+                id: "ts",
+                label: "TypeScript",
+                lang: "ts",
+              },
+              {
+                code: pythonSample(input),
+                id: "py",
+                label: "Python",
+                lang: "python",
+              },
+            ]
+          : []),
         { code: curlSample(input), id: "curl", label: "cURL", lang: "bash" },
       ];
 
@@ -908,6 +915,7 @@ const buildEndpoint = (
   const group = textAt(operation, "x-fern-sdk-group-name") ?? "";
   const info = requireListed(groupInfo, group, "groupInfo");
   const sdkMethod = textAt(operation, "x-fern-sdk-method-name") ?? operationId;
+  const inSdk = operation["x-fern-ignore"] !== true;
   const streaming = operation["x-fern-streaming"] !== undefined;
   const responses = objectAt(operation, "responses");
   const pathParams = paramRows(operation, "path", tools);
@@ -924,6 +932,7 @@ const buildEndpoint = (
     groupLabel: info.label,
     groupSlug,
     href: `/docs/api-reference/${groupSlug}/${slug}`,
+    inSdk,
     method: streaming ? "SSE" : httpMethod,
     path,
     pathParams,
@@ -933,6 +942,7 @@ const buildEndpoint = (
       body,
       group,
       httpMethod,
+      inSdk,
       path,
       pathNames: pathParams.map((param) => param.name),
       sdkMethod,

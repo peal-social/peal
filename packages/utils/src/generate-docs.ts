@@ -1311,7 +1311,7 @@ const formatMcpGroups = () => {
   return { adsTools, publishingTools, reads, total: toolNames.length };
 };
 
-/** How many endpoints each SDK group has in the exported OpenAPI file. */
+/** How many endpoints each group has in the exported OpenAPI file. */
 const countEndpointsByGroup = (
   rootDir: string
 ): ReadonlyMap<string, number> => {
@@ -1910,7 +1910,7 @@ const buildApiGroupsRegion = (rootDir: string): string => {
   }
 
   return renderTable(
-    ["SDK group", "Use it to", "Endpoints"],
+    ["Group", "Use it to", "Endpoints"],
     apiGroups.map(([group, slug, summary]) => [
       `[\`${group}\`](/docs/api-reference#${slug})`,
       summary,

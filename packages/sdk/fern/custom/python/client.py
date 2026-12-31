@@ -1,7 +1,7 @@
 """The public `Peal` and `AsyncPeal` clients.
 
-They extend the clients in `base_client.py`, which Fern generates, with the `PEAL_BASE_URL` environment variable and
-webhook signature checks. Everything else comes from the generated code.
+They extend the clients in `base_client.py`, which Fern generates, with the `PEAL_BASE_URL` environment variable,
+`media.upload` and webhook signature checks. Everything else comes from the generated code.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import os
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from .base_client import AsyncBasePeal, BasePeal
+from .media_custom import AsyncPealMediaClient, PealMediaClient
 from .webhooks.client import AsyncWebhooksClient, WebhooksClient
 from .webhooks_custom import (
     PealWebhookVerificationError,
@@ -21,8 +22,10 @@ from .webhooks_custom import (
 
 __all__ = [
     "AsyncPeal",
+    "AsyncPealMediaClient",
     "AsyncPealWebhooksClient",
     "Peal",
+    "PealMediaClient",
     "PealWebhookVerificationError",
     "PealWebhooksClient",
 ]
@@ -88,6 +91,7 @@ class AsyncPealWebhooksClient(_WebhookSignatures, AsyncWebhooksClient):
 class Peal(BasePeal):
     """The Peal API client. Reads `PEAL_API_KEY` and `PEAL_BASE_URL` from the environment."""
 
+    _peal_media: Optional[PealMediaClient] = None
     _peal_webhooks: Optional[PealWebhooksClient] = None
 
     # Type checkers read the generated signature, so new options need no change here.
@@ -96,6 +100,12 @@ class Peal(BasePeal):
         @functools.wraps(BasePeal.__init__)
         def __init__(self, **options):
             super().__init__(**_with_env_base_url(options))
+
+    @property
+    def media(self) -> PealMediaClient:
+        if self._peal_media is None:
+            self._peal_media = PealMediaClient(client_wrapper=self._client_wrapper)
+        return self._peal_media
 
     @property
     def webhooks(self) -> PealWebhooksClient:
@@ -107,6 +117,7 @@ class Peal(BasePeal):
 class AsyncPeal(AsyncBasePeal):
     """The async Peal API client. Reads the same environment variables as `Peal`."""
 
+    _peal_media: Optional[AsyncPealMediaClient] = None
     _peal_webhooks: Optional[AsyncPealWebhooksClient] = None
 
     if not TYPE_CHECKING:
@@ -114,6 +125,12 @@ class AsyncPeal(AsyncBasePeal):
         @functools.wraps(AsyncBasePeal.__init__)
         def __init__(self, **options):
             super().__init__(**_with_env_base_url(options))
+
+    @property
+    def media(self) -> AsyncPealMediaClient:
+        if self._peal_media is None:
+            self._peal_media = AsyncPealMediaClient(client_wrapper=self._client_wrapper)
+        return self._peal_media
 
     @property
     def webhooks(self) -> AsyncPealWebhooksClient:

@@ -1,5 +1,6 @@
 import { PealClient as GeneratedPealClient } from "../Client.js";
 import { WebhooksClient } from "../api/resources/webhooks/client/Client.js";
+import { PealMediaClient } from "./media.js";
 import {
   constructStandardWebhookEvent,
   verifyStandardWebhookSignature,
@@ -54,6 +55,7 @@ export declare namespace PealClient {
  * when `token`, and `baseUrl` or `environment`, are not passed.
  */
 export class PealClient extends GeneratedPealClient {
+  private _pealMedia: PealMediaClient | undefined;
   private _pealWebhooks: PealWebhooksClient | undefined;
 
   constructor(options: PealClient.Options = {}) {
@@ -72,7 +74,17 @@ export class PealClient extends GeneratedPealClient {
         ? readEnv("PEAL_BASE_URL")
         : undefined;
 
+    const address = envBaseUrl ?? baseUrl;
+
+    if (typeof address === "string" && !/^https?:\/\/[^/]/i.test(address)) {
+      throw new Error(`baseUrl must start with https:// or http://, not "${address}"`);
+    }
+
     super(envBaseUrl === undefined ? options : { ...options, baseUrl: envBaseUrl });
+  }
+
+  public override get media(): PealMediaClient {
+    return (this._pealMedia ??= new PealMediaClient(this._options));
   }
 
   public override get webhooks(): PealWebhooksClient {

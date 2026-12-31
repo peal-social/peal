@@ -155,7 +155,7 @@ const collectEndpointItems = (): readonly SearchIndexEntry[] =>
     href: endpoint.href,
     keywords: ["api", "sdk", endpoint.groupLabel, endpoint.path],
     section: "api",
-    title: `${endpoint.summary} (${endpoint.group}.${endpoint.sdkMethod})`,
+    title: `${endpoint.summary} (${endpoint.inSdk ? `${endpoint.group}.${endpoint.sdkMethod}` : endpoint.path})`,
   }));
 
 interface LegalSearchMetadata {

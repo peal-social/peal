@@ -1,5 +1,8 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PealClient, PealEnvironment, PealWebhookVerificationError } from "../../src/index";
+import { Peal, PealClient, PealEnvironment, PealError, PealWebhookVerificationError } from "../../src/index";
 
 const secret = `whsec_${btoa("peal_sdk_test_secret")}`;
 
@@ -69,6 +72,7 @@ describe("PealClient", () => {
 
   it("rejects an empty base URL, and a base URL with an environment", () => {
     expect(() => new PealClient({ baseUrl: " " })).toThrow("must not be empty");
+    expect(() => new PealClient({ baseUrl: "peal.example.com" })).toThrow("must start with https://");
     expect(() => new PealClient({ baseUrl: "https://a.example.com", environment: PealEnvironment.Local })).toThrow("not both");
   });
 });
@@ -93,7 +97,7 @@ describe("webhooks", () => {
   });
 
   it("keeps the generated endpoints", () => {
-    expect(new PealClient({ token: "test" }).webhooks.register).toBeTypeOf("function");
+    expect(new PealClient({ token: "test" }).webhooks.sendTest).toBeTypeOf("function");
   });
 });
 
@@ -113,5 +117,266 @@ describe("streams", () => {
     }
 
     expect(states).toEqual([{ posts: {} }]);
+  });
+});
+
+interface SentRequest {
+  auth: string | null;
+  body: string;
+  call: string;
+}
+
+/**
+ * Answers like the API and storage. `storage` and `complete` list the statuses of those requests, in
+ * order. `0` drops the connection. After the list, everything works.
+ */
+const uploadServer = (ticket: object, { complete = [], storage = [] }: { complete?: number[]; storage?: number[] } = {}) => {
+  const sent: SentRequest[] = [];
+  const ready = { mediaId: "med_1", objectKey: "k", publicUrl: "https://m.example.com/1", status: "ready" };
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const client = new PealClient({
+    maxRetries: 1,
+    token: "test",
+    fetch: async (url, init) => {
+      const { host, pathname } = new URL(String(url));
+      const body = await new Response(init?.body as BodyInit).text();
+      sent.push({ auth: new Headers(init?.headers).get("authorization"), body, call: `${init?.method} ${pathname}` });
+
+      if (host === "storage.example.com") {
+        const status = storage.shift() ?? 200;
+
+        if (status === 0) throw new TypeError("fetch failed");
+
+        return new Response(null, { status, headers: { etag: `etag of ${body}` } });
+      }
+
+      if (pathname.endsWith("/resign")) {
+        const { partNumbers } = JSON.parse(body) as { partNumbers: number[] };
+        const parts = partNumbers.map((partNumber) => ({ partNumber, uploadUrl: `${storageUrl}/new-${partNumber}` }));
+
+        return json(200, { data: { parts } });
+      }
+
+      if (pathname.endsWith("/complete")) {
+        const status = complete.shift() ?? 200;
+        const message = 'Media upload "med_1" cannot be completed from status "completed".';
+
+        return status === 409
+          ? json(409, { _tag: "ApiConflictError", error: { code: "CONFLICT", message, retryable: false } })
+          : json(status, { data: ready });
+      }
+
+      return json(200, { data: { ...ready, expiresInSeconds: 900, ...ticket } });
+    },
+  });
+
+  return { calls: () => sent.map(({ call }) => call), client, sent };
+};
+
+const storageUrl = "https://storage.example.com";
+const single = { uploadUrl: `${storageUrl}/one`, headers: { "content-type": "image/png" } };
+const inParts = {
+  partSizeBytes: 4,
+  parts: [1, 2, 3].map((partNumber) => ({ partNumber, uploadUrl: `${storageUrl}/${partNumber}` })),
+};
+const image = new File(["pixels"], "a.png");
+const video = new File(["0123456789"], "reel.mp4");
+
+describe("media.upload", () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, delay = 0) => {
+      if (delay <= 60_000) queueMicrotask(run);
+
+      return 0;
+    }) as unknown as typeof setTimeout);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sends a file from disk without the API key", async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), "peal-")), "launch.PNG");
+    await writeFile(file, "pixels");
+    const { calls, client, sent } = uploadServer(single);
+
+    expect((await client.media.upload(file)).mediaId).toBe("med_1");
+    expect(calls()).toEqual(["POST /v1/media/uploads", "PUT /one", "POST /v1/media/uploads/med_1/complete"]);
+    expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ byteSize: 6, fileName: "launch.PNG", mimeType: "image/png" });
+    expect(sent[1]).toMatchObject({ auth: null, body: "pixels" });
+  });
+
+  it("cuts a large file into the parts it is asked for", async () => {
+    const { client, sent } = uploadServer(inParts);
+
+    await client.media.upload(video);
+
+    expect(JSON.parse(sent[4]?.body ?? "")).toEqual({
+      parts: [
+        { etag: "etag of 0123", partNumber: 1 },
+        { etag: "etag of 4567", partNumber: 2 },
+        { etag: "etag of 89", partNumber: 3 },
+      ],
+    });
+  });
+
+  it("renews the address of a part that expired, before sending it or once storage refuses it", async () => {
+    const old = uploadServer({ ...inParts, expiresInSeconds: 30 });
+    await old.client.media.upload(video);
+    expect(old.calls().filter((call) => call.startsWith("PUT"))).toEqual(["PUT /new-1", "PUT /new-2", "PUT /new-3"]);
+
+    const refused = uploadServer(inParts, { storage: [200, 403] });
+    await refused.client.media.upload(video);
+    expect(refused.calls().filter((call) => call.startsWith("PUT"))).toEqual(["PUT /1", "PUT /2", "PUT /new-2", "PUT /3"]);
+  });
+
+  it("survives a lost connection, even when the file had arrived", async () => {
+    const { calls, client } = uploadServer(single, { storage: [0, 412] });
+
+    expect((await client.media.upload(image)).status).toBe("ready");
+    expect(calls().filter((call) => call === "PUT /one")).toHaveLength(2);
+  });
+
+  it("finds the file ready when the last answer got lost", async () => {
+    const { calls, client } = uploadServer(single, { complete: [502, 409] });
+
+    expect((await client.media.upload(image)).status).toBe("ready");
+    expect(calls()).not.toContain("DELETE /v1/media/uploads/med_1");
+  });
+
+  it("tries the last step once when the caller turns retries off", async () => {
+    const { calls, client } = uploadServer(single, { complete: [502] });
+
+    await expect(client.media.upload(image, {}, { maxRetries: 0 })).rejects.toMatchObject({ statusCode: 502 });
+    expect(calls().filter((call) => call.endsWith("/complete"))).toHaveLength(1);
+  });
+
+  it("cleans up and says why when storage refuses the file", async () => {
+    const { calls, client } = uploadServer(single, { storage: [400] });
+    const error: unknown = await client.media.upload(image).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PealError);
+    expect(error).toMatchObject({ retryable: false, statusCode: 400 });
+    expect(String(error)).toContain('Couldn\'t send "a.png" to storage');
+    expect(calls().at(-1)).toBe("DELETE /v1/media/uploads/med_1");
+  });
+
+  it("refuses an empty file, or one of an unknown type, before any request", async () => {
+    const { client, sent } = uploadServer(single);
+
+    await expect(client.media.upload(new File([], "a.png"))).rejects.toThrow("is empty");
+    await expect(client.media.upload(new Uint8Array([1]))).rejects.toThrow("Pass a fileName");
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("errors", () => {
+  const failWith = async (status: number, body: unknown): Promise<PealError> => {
+    const client = new PealClient({
+      maxRetries: 0,
+      token: "test",
+      fetch: async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+    });
+
+    return client.profiles.get("prof_1").then(
+      () => expect.fail("The call should fail"),
+      (error: PealError) => error
+    );
+  };
+
+  it("say what went wrong and what to do", async () => {
+    const error = await failWith(404, {
+      _tag: "ApiNotFoundError",
+      error: { code: "NOT_FOUND", hint: "List them.", message: "No such profile.", retryable: false },
+    });
+
+    expect(error).toBeInstanceOf(Peal.NotFoundError);
+    expect(error.message).toBe("No such profile. List them. (NOT_FOUND, 404)");
+    expect(error).toMatchObject({ code: "NOT_FOUND", hint: "List them.", retryable: false, statusCode: 404 });
+  });
+
+  it("read the shapes of refused actions and limits", async () => {
+    const refused = await failWith(422, { _tag: "PostOptionNotSent", option: "x.poll" });
+    expect(refused).toMatchObject({ code: "PostOptionNotSent", retryable: false });
+    expect(refused.message).toContain("x.poll");
+
+    expect((await failWith(403, { _tag: "Forbidden", reason: "Token lacks a scope." })).message).toBe(
+      "Token lacks a scope. (Forbidden, 403)"
+    );
+
+    const limited = await failWith(429, { _tag: "TooMany", code: "RATE_LIMITED", error: "Too many requests." });
+    expect(limited).toMatchObject({ code: "RATE_LIMITED", retryable: true });
+    expect(limited.message).toBe("Too many requests. (RATE_LIMITED, 429)");
+  });
+});
+
+describe("requests without an answer", () => {
+  it("can be sent again, unless the caller stopped them", async () => {
+    const fail = (options: PealClient.RequestOptions, fetch: typeof globalThis.fetch) =>
+      new PealClient({ fetch, maxRetries: 0, token: "test" }).profiles.get("prof_1", options).catch((error: unknown) => error);
+    const untilAborted: typeof globalThis.fetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const stop = () => reject(init?.signal?.reason);
+        if (init?.signal?.aborted) stop();
+        init?.signal?.addEventListener("abort", stop);
+      });
+
+    expect(await fail({}, () => Promise.reject(new TypeError("fetch failed")))).toMatchObject({ retryable: true });
+    expect(await fail({ timeoutInSeconds: 0.01 }, untilAborted)).toMatchObject({ retryable: true });
+    expect(await fail({ abortSignal: AbortSignal.abort() }, untilAborted)).toMatchObject({ retryable: false });
+
+    vi.stubEnv("PEAL_API_KEY", "");
+    const withoutKey: unknown = await new PealClient().profiles.get("prof_1").catch((error: unknown) => error);
+    vi.unstubAllEnvs();
+    expect(withoutKey).toMatchObject({ retryable: false });
+  });
+
+  it("repeat their idempotency key, so nothing happens twice", async () => {
+    const keys: (string | null)[] = [];
+    const client = new PealClient({
+      token: "test",
+      fetch: async (_url, init) => {
+        keys.push(new Headers(init?.headers).get("idempotency-key"));
+
+        return new Response(JSON.stringify({ data: { id: "prof_1" } }), {
+          headers: { "content-type": "application/json", "retry-after": "0" },
+          status: keys.length === 1 ? 503 : 200,
+        });
+      },
+    });
+
+    await client.profiles.create({ displayName: "Northstar", externalId: "customer_42" });
+    await client.profiles.create({ displayName: "Northstar", externalId: "customer_42" }, { idempotencyKey: "mine" });
+
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBe("mine");
+  });
+});
+
+describe("lists", () => {
+  it("fetch the next pages by themselves", async () => {
+    const cursors: (string | null)[] = [];
+    const client = new PealClient({
+      token: "test",
+      fetch: async (url) => {
+        const cursor = new URL(String(url)).searchParams.get("cursor");
+        cursors.push(cursor);
+        const body = cursor === null
+          ? { data: [{ id: "prof_1" }], pagination: { hasMore: true, nextCursor: "next" } }
+          : { data: [{ id: "prof_2" }], pagination: { hasMore: false, nextCursor: null } };
+
+        return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      },
+    });
+    const ids = [];
+
+    for await (const profile of await client.profiles.list({ limit: 1 })) {
+      ids.push(profile.id);
+    }
+
+    expect(ids).toEqual(["prof_1", "prof_2"]);
+    expect(cursors).toEqual([null, "next"]);
   });
 });

@@ -749,6 +749,20 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const completed = Schema.decodeUnknownSync(MediaReadyEnvelope)(completeJson);
             expect(completed.data.status).toBe("ready");
 
+            // The SDKs' `media.upload` reads this status when the answer above gets lost.
+            const repeatedRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`https://api.peal.example/v1/media/uploads/${singleMediaId}/complete`, {
+                  body: JSON.stringify({}),
+                  headers: apiHeaders,
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(repeatedRes.status).toBe(409);
+            const repeatedBody = yield* Effect.promise(() => repeatedRes.text());
+            expect(repeatedBody).toContain(String.raw`from status \"completed\"`);
+
             const storedSingle = yield* store.getMediaAsset(wsId, singleMediaId);
             expect(storedSingle).not.toBeNull();
             expect(storedSingle?.fileName).toBe("launch-photo.png");

@@ -1,6 +1,70 @@
-# Agent instructions
+# Use the Peal SDK
 
-[Fern](https://buildwithfern.com) generates most of this repository from Peal's OpenAPI document, and rewrites it when the API changes. Edit only the files listed in `.fernignore`: `src/index.ts`, `src/wrapper/` and `tests/custom/`.
+Peal publishes posts to social accounts and proposes ad changes. Set `PEAL_API_KEY`. A key belongs to one workspace; pass that workspace's ID as `workspaceId`.
+
+```ts
+import { randomUUID } from "node:crypto";
+import { PealClient } from "@peal-social/sdk";
+
+const client = new PealClient();
+const workspaceId = process.env.PEAL_WORKSPACE_ID ?? "";
+
+// 1. Pick a connected account. Never make up an ID.
+const view = await client.connections.get(workspaceId);
+const [accountId, account] =
+  Object.entries(view?.connections ?? {}).find(
+    ([, item]) => ["active", "expiringSoon"].includes(item.status) && !item.paused
+  ) ?? [];
+if (accountId === undefined || account === undefined) throw new Error("Connect an account in Peal first");
+
+// 2. Upload the files the post needs.
+const media = await client.media.upload("launch.png");
+
+// 3. Save a draft. You choose the post's ID, and it has to be new.
+const postId = `post_${randomUUID()}`;
+await client.posts.create({
+  input: {
+    workspaceId,
+    postId,
+    idempotencyKey: postId,
+    parts: [{ text: "We're live", mediaIds: [media.mediaId] }],
+    targets: [{ targetId: "tgt_1", platform: account.platform, socialAccountId: accountId }],
+  },
+});
+
+// 4. Schedule it. The current time publishes it now.
+await client.posts.schedule({
+  input: { workspaceId, postId, scheduledAt: new Date().toISOString(), timeZone: "UTC" },
+});
+
+// 5. Publishing runs in the background, so read the result later.
+const posts = await client.posts.get(workspaceId);
+console.log(posts?.posts[postId]?.status);
+```
+
+## Rules
+
+- `posts.create` doesn't check the content. Call `posts.validate` first to see what a network would refuse.
+- YouTube and TikTok posts need a person's approval. Call `posts.submitForReview`, and `posts.schedule` once the status is `approved`. TikTok posts sent to the draft inbox don't need it.
+- `posts.update` turns a scheduled post back into a draft. Schedule it again afterwards.
+- Never publish an `unconfirmed` post again before checking the network: it may be live.
+- Choose an idempotency key before you propose an ad change, and pass it from the first call: `client.ads.proposeChangeSheet(change, { idempotencyKey: "winter-budget-1" })`. If the answer gets lost, call again with the same key, or the owner may see the proposal twice. `connectSessions.create` and `media.fromUrl` take one too. For posts, reuse the `postId`: Peal refuses to create it twice.
+- Ads: a key can only propose. Call `ads.proposeChangeSheet` once, and the workspace's owner approves it in Peal. Budgets are in the currency's smallest unit (`12000` is €120.00).
+- `profiles.list`, `analytics.listAccountMetrics` and `analytics.listPaidAdMetrics` fetch the next pages by themselves: `for await (const profile of await client.profiles.list()) { ... }`
+- In analytics, `null` means the network doesn't give that number. It isn't zero.
+- Use it on a server only. In a browser, anyone could copy the key.
+
+## Errors
+
+Every failed API call throws a `PealError` with `message`, `code`, `hint`, `statusCode` and `retryable`. Follow `hint` when there is one. A `400` without a `code` means that a field is missing or has the wrong type.
+
+The other methods are in `reference.md`. More at https://peal.social/docs
+
+# Work on this repository
+
+Skip this part if you only use the package.
+
+[Fern](https://buildwithfern.com) generates most of this repository from Peal's OpenAPI document, and rewrites it when the API changes. Edit only the files listed in `.fernignore`: `src/index.ts`, `src/errors/PealError.ts`, `src/wrapper/` and `tests/custom/`.
 
 To change anything else, change [`packages/sdk`](https://github.com/peal-social/peal/tree/main/packages/sdk) in peal-social/peal. The hand-written files here are copies of the ones in its `fern/custom/typescript` folder, so change them there too.
 

@@ -913,7 +913,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(adsBlogMd).toContain(
-      "proposal = client.ads.propose_change(\n    input={"
+      "proposal = client.ads.propose_change_sheet(\n    ad_account_id="
     );
     expect(adsBlogMd).not.toContain("attribution_window");
 

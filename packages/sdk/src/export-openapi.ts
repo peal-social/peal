@@ -8,9 +8,20 @@ import * as Schema from "effect/Schema";
 
 interface FernEndpointSpec {
   readonly description: string;
+  /**
+   * Keeps the endpoint in the API reference and out of the SDKs, because an API key can never
+   * call it or because another method does the same job better.
+   */
   readonly fernIgnore?: true;
   readonly group: string;
+  /**
+   * The server honours `Idempotency-Key` here. The SDKs then send one key per call and repeat it on
+   * every retry, so a lost answer can't do the work twice.
+   */
+  readonly idempotent?: true;
   readonly method: string;
+  /** Lets the SDKs fetch the next pages by themselves, from `data` and `pagination.nextCursor`. */
+  readonly paginated?: true;
   readonly requestExample?: Schema.Json;
   readonly responseExample?: Schema.Json;
   readonly streaming?: "sse";
@@ -62,6 +73,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Lists the customer profiles in your workspace. Filter by `externalId` to find one by your own ID.",
       group: "profiles",
       method: "list",
+      paginated: true,
       summary: "List profiles",
       tag: "Profiles",
     },
@@ -72,6 +84,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Creates a profile that groups one customer's accounts. To create or update in one call, use the upsert endpoint.",
       group: "profiles",
+      idempotent: true,
       method: "create",
       summary: "Create a profile",
       tag: "Profiles",
@@ -104,6 +117,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Creates a link where one of your customers can connect a social account. It covers one platform and works once.",
       group: "connectSessions",
+      idempotent: true,
       method: "create",
       summary: "Create a connect session",
       tag: "Connections",
@@ -137,6 +151,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Connects a Bluesky account with its handle and an app password. Peal stores the password encrypted.",
       group: "connections",
+      idempotent: true,
       method: "connectBlueskyAppPassword",
       summary: "Connect Bluesky with an app password",
       tag: "Connections",
@@ -148,6 +163,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Returns an address to send your file to. Files over 90 MB are split into parts.",
       group: "media",
+      idempotent: true,
       method: "initiateUpload",
       summary: "Start an upload",
       tag: "Media",
@@ -192,6 +208,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Adds a file that's already online. The address has to be public, use HTTPS, and stay available until the post is published.",
       group: "media",
+      idempotent: true,
       method: "fromUrl",
       summary: "Add media from a URL",
       tag: "Media",
@@ -236,6 +253,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Adds the signed-in person to the workspace that invited them.",
+      fernIgnore: true,
       group: "workspaces",
       method: "acceptInvitation",
       summary: "Accept an invitation",
@@ -247,6 +265,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Approves a proposed ad change. Peal checks it against the account's limits, applies it, and confirms it on the ad network.",
+      fernIgnore: true,
       group: "ads",
       method: "approveChange",
       requestExample: {
@@ -281,6 +300,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Cancels the workspace's plan. Set `cancelImmediately` to `false` to keep it until the end of the paid period.",
+      fernIgnore: true,
       group: "billing",
       method: "cancelSubscription",
       summary: "Cancel the subscription",
@@ -292,6 +312,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Makes a member an `owner`, `editor`, or `approver`. A workspace always keeps at least one owner.",
+      fernIgnore: true,
       group: "workspaces",
       method: "changeMemberRole",
       summary: "Change a member's role",
@@ -303,6 +324,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Allows or blocks approved changes on an ad account, and sets its daily cap and monthly ceiling.",
+      fernIgnore: true,
       group: "ads",
       method: "configureWrites",
       summary: "Set ad account limits",
@@ -325,6 +347,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Chooses whether X posts use the plan's monthly number or your own X app.",
+      fernIgnore: true,
       group: "billing",
       method: "configureXGuardrail",
       summary: "Set X spending",
@@ -336,6 +359,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
+      fernIgnore: true,
       group: "ads",
       method: "connectAccount",
       summary: "Connect an ad account",
@@ -347,6 +371,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
+      fernIgnore: true,
       group: "connections",
       method: "connect",
       summary: "Connect a social account",
@@ -358,6 +383,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Creates a link where a client can connect their accounts to your workspace without a Peal login. Peal makes the link and returns it once, as `connectUrl`. `expiresAt` can be at most 30 days away.",
+      fernIgnore: true,
       group: "connections",
       method: "createConnectLink",
       requestExample: {
@@ -469,6 +495,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
+      fernIgnore: true,
       group: "workspaces",
       method: "create",
       summary: "Create a workspace",
@@ -489,6 +516,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/DisconnectAdAccount",
     {
       description: "Disconnects an ad account and deletes its stored access.",
+      fernIgnore: true,
       group: "ads",
       method: "disconnectAccount",
       summary: "Disconnect an ad account",
@@ -500,6 +528,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Disconnects a social account and deletes its stored access. Posts that are already live stay up.",
+      fernIgnore: true,
       group: "connections",
       method: "disconnect",
       summary: "Disconnect a social account",
@@ -511,6 +540,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Permanently deletes the workspace with its posts, media, analytics, and account access. It can't be undone.",
+      fernIgnore: true,
       group: "workspaces",
       method: "erase",
       summary: "Delete a workspace",
@@ -522,6 +552,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Emails someone an invitation to join as an `owner`, `editor`, or `approver`.",
+      fernIgnore: true,
       group: "workspaces",
       method: "inviteMember",
       summary: "Invite a member",
@@ -532,6 +563,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/IssueApiKey",
     {
       description: "Creates an API key with the scopes you choose.",
+      fernIgnore: true,
       group: "workspaces",
       method: "issueApiKey",
       summary: "Create an API key",
@@ -543,6 +575,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Marks a reserved file as uploaded and records its size and dimensions. Most integrations should finish uploads with the complete endpoint instead.",
+      fernIgnore: true,
       group: "media",
       method: "markReady",
       summary: "Confirm an upload",
@@ -553,7 +586,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ProposeAdChange",
     {
       description:
-        "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then.",
+        "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then. Most integrations should use the change sheets endpoint instead, which makes the ID for you.",
+      fernIgnore: true,
       group: "ads",
       method: "proposeChange",
       requestExample: {
@@ -586,6 +620,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Records whether a reviewer approved a post in a batch or asked for changes. Send the `revision` the reviewer saw. If the post changed since, the call returns `PostContentChanged`. The post itself doesn't change.",
+      fernIgnore: true,
       group: "reviews",
       method: "recordDecision",
       summary: "Record a review decision",
@@ -597,6 +632,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Adds an HTTPS address that Peal calls when the events you choose happen.",
+      fernIgnore: true,
       group: "webhooks",
       method: "register",
       requestExample: {
@@ -624,6 +660,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RejectAdChange",
     {
       description: "Rejects a proposed ad change, with a reason.",
+      fernIgnore: true,
       group: "ads",
       method: "rejectChange",
       summary: "Reject an ad change",
@@ -635,6 +672,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Removes someone from the workspace. The last owner can't be removed.",
+      fernIgnore: true,
       group: "workspaces",
       method: "removeMember",
       summary: "Remove a member",
@@ -646,6 +684,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Deletes the workspace's saved card. Cancel an active subscription first.",
+      fernIgnore: true,
       group: "billing",
       method: "removePaymentMethod",
       summary: "Remove the saved card",
@@ -656,6 +695,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RenameWorkspace",
     {
       description: "Changes the workspace's name and timezone.",
+      fernIgnore: true,
       group: "workspaces",
       method: "rename",
       summary: "Update a workspace",
@@ -667,6 +707,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Registers a file before it's uploaded. Most integrations should start uploads with the uploads endpoint instead, which also returns an address to send the file to.",
+      fernIgnore: true,
       group: "media",
       method: "reserveUpload",
       requestExample: {
@@ -691,6 +732,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Approves a post, or sends it back to draft with a comment. Send the `revision` you reviewed. If the post changed since, the call returns `PostContentChanged`.",
+      fernIgnore: true,
       group: "posts",
       method: "review",
       summary: "Review a post",
@@ -701,6 +743,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RevokeApiKey",
     {
       description: "Revokes an API key. It stops working right away.",
+      fernIgnore: true,
       group: "workspaces",
       method: "revokeApiKey",
       summary: "Revoke an API key",
@@ -712,6 +755,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Turns off a client connect link. Accounts it already connected stay connected.",
+      fernIgnore: true,
       group: "connections",
       method: "revokeConnectLink",
       summary: "Revoke a client connect link",
@@ -722,6 +766,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RevokeInvitation",
     {
       description: "Cancels an invitation that hasn't been accepted.",
+      fernIgnore: true,
       group: "workspaces",
       method: "revokeInvitation",
       summary: "Revoke an invitation",
@@ -743,6 +788,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RevokeWebhookEndpoint",
     {
       description: "Stops sending events to an address.",
+      fernIgnore: true,
       group: "webhooks",
       method: "revoke",
       summary: "Remove a webhook",
@@ -753,6 +799,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RollbackAdChange",
     {
       description: "Restores the value from before a verified change.",
+      fernIgnore: true,
       group: "ads",
       method: "rollbackChange",
       requestExample: {
@@ -796,6 +843,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
+      fernIgnore: true,
       group: "connections",
       method: "resumeSocialAccount",
       summary: "Resume a paused account",
@@ -807,6 +855,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description:
         "Turns stats on or off for one X account. X charges $0.005 for each read, so they're off by default.",
+      fernIgnore: true,
       group: "connections",
       method: "setXAnalyticsOptIn",
       summary: "Turn X analytics on or off",
@@ -861,7 +910,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAnalytics/{key}",
     {
       description:
-        "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
+        "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope. To filter or page through results, use the list endpoints instead.",
+      fernIgnore: true,
       group: "analytics",
       method: "get",
       summary: "Get workspace analytics",
@@ -872,7 +922,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceOrganicAnalytics/{key}",
     {
       description:
-        "Returns post results for the workspace, without any ad results.",
+        "Returns post results for the workspace, without any ad results. To filter or page through results, use the list endpoints instead.",
+      fernIgnore: true,
       group: "analytics",
       method: "getOrganic",
       summary: "Get workspace post results",
@@ -1009,6 +1060,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Returns followers and totals for each account. A metric the network doesn't provide is `null`.",
       group: "analytics",
       method: "listAccountMetrics",
+      paginated: true,
       summary: "List account metrics",
       tag: "Analytics",
     },
@@ -1020,6 +1072,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Returns daily ad results. Amounts are in the ad account's currency, in its smallest unit.",
       group: "analytics",
       method: "listPaidAdMetrics",
+      paginated: true,
       summary: "List ad metrics",
       tag: "Analytics",
     },
@@ -1051,6 +1104,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description: "Sends a signed test event to a webhook.",
       group: "webhooks",
+      idempotent: true,
       method: "sendTest",
       summary: "Send a test event",
       tag: "Webhooks",
@@ -1107,6 +1161,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Proposes an ad change that waits for an owner's approval. A budget change of more than 50% is refused by default, and more than 20% adds a warning.",
       group: "ads",
+      idempotent: true,
       method: "proposeChangeSheet",
       summary: "Create a Change Sheet",
       tag: "Ads",
@@ -1376,7 +1431,13 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
 type OpenApiOperation = NonNullable<OpenApi.OpenAPISpecPathItem["post"]>;
 
 type EnrichedOperation = Omit<OpenApiOperation, "security"> & {
+  "x-fern-idempotent"?: true;
   "x-fern-ignore"?: true;
+  "x-fern-pagination"?: {
+    readonly cursor: string;
+    readonly next_cursor: string;
+    readonly results: string;
+  };
   "x-fern-sdk-group-name"?: string;
   "x-fern-sdk-method-name"?: string;
   "x-fern-streaming"?: { readonly format: "sse" };
@@ -1687,6 +1748,18 @@ const enrichOperation = (
       enriched["x-fern-ignore"] = true;
     }
 
+    if (spec.idempotent === true) {
+      enriched["x-fern-idempotent"] = true;
+    }
+
+    if (spec.paginated === true) {
+      enriched["x-fern-pagination"] = {
+        cursor: "$request.cursor",
+        next_cursor: "$response.pagination.nextCursor",
+        results: "$response.data",
+      };
+    }
+
     if (spec.streaming === "sse") {
       enriched["x-fern-streaming"] = { format: "sse" };
     }
@@ -1879,6 +1952,9 @@ const cleanFernDoc = {
       header: "X-PostHog-Session-Id",
       optional: true,
     },
+  ],
+  "x-fern-idempotency-headers": [
+    { header: "Idempotency-Key", name: "idempotencyKey" },
   ],
 };
 
