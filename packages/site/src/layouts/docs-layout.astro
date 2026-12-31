@@ -443,8 +443,9 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
     "[data-docs-search-trigger]"
   )) {
     searchButton.addEventListener("click", () => {
+      // Every section, because the "Docs" filter leaves out the agent, developer, and API pages.
       window.dispatchEvent(
-        new CustomEvent("peal:open-search", { detail: "docs" })
+        new CustomEvent("peal:open-search", { detail: "all" })
       );
     });
   }
