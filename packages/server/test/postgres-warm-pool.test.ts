@@ -36,6 +36,18 @@ const waitForActivityCount = (dbName: string, expected: number) =>
     return yield* countActivity(dbName);
   });
 
+/** The server lists a new connection a moment before the pool counts it as idle. */
+const waitForIdleStats = (pg: PgClient.PgClient, expected: number) =>
+  Effect.gen(function* () {
+    let stats = yield* pg.poolStats;
+    for (let attempt = 0; attempt < 80 && stats.idle !== expected; attempt++) {
+      yield* Effect.promise(() => Bun.sleep(50));
+      stats = yield* pg.poolStats;
+    }
+
+    return stats;
+  });
+
 describe.skipIf(postgresUrl.length === 0)("PostgreSQL warm minimum pool connections", () => {
   it.effect("defaults minConnections to 0 and drains completely after idle timeout", () =>
     Effect.gen(function* () {
@@ -78,7 +90,7 @@ describe.skipIf(postgresUrl.length === 0)("PostgreSQL warm minimum pool connecti
         const pg = yield* PgClient.PgClient;
 
         const startupActivity = yield* waitForActivityCount(dbName, 8);
-        const startupStats = yield* pg.poolStats;
+        const startupStats = yield* waitForIdleStats(pg, 8);
         expect(startupActivity).toBe(8);
         expect(startupStats.min).toBe(8);
         expect(startupStats.max).toBe(24);
@@ -94,7 +106,7 @@ describe.skipIf(postgresUrl.length === 0)("PostgreSQL warm minimum pool connecti
 
         yield* TestClock.adjust("65 seconds");
         const idleActivity = yield* waitForActivityCount(dbName, 8);
-        const idleStats = yield* pg.poolStats;
+        const idleStats = yield* waitForIdleStats(pg, 8);
         expect(idleActivity).toBe(8);
         expect(idleStats.idle).toBe(8);
 

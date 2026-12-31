@@ -41,7 +41,7 @@ export const chooseAccountView = <M>(h: Html.H<M>, options: ChooseAccountViewOpt
     children: [
       h.ul
         .class(
-          "divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white text-sm dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900",
+          "divide-y divide-ui-border-base overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest txt-compact-small",
         )
         .children(
           choice.accounts.map((account) => {
@@ -52,15 +52,17 @@ export const chooseAccountView = <M>(h: Html.H<M>, options: ChooseAccountViewOpt
 
             return h.li
               .key(account.externalAccountId)
-              .class("flex items-center justify-between gap-4 px-4 py-3")
+              .class(
+                "flex items-center justify-between gap-4 px-4 py-3 transition-fg hover:bg-ui-bg-base-hover",
+              )
               .children(
                 h.div
                   .class("min-w-0 break-words")
                   .children(
                     h.p
-                      .class("font-medium text-gray-950 dark:text-white")
+                      .class("txt-compact-small-plus text-ui-fg-base")
                       .children(account.displayName),
-                    h.p.class("text-gray-500 dark:text-obsidian-400").children(account.detail),
+                    h.p.class("txt-compact-xsmall text-ui-fg-subtle").children(account.detail),
                   ),
                 pealButton(h, {
                   ariaLabel: `${label}: ${account.displayName} ${account.detail}`,

@@ -14,20 +14,20 @@ export interface PealMeterOptions {
 
 const meterFillClass = (value: number, max: number): string => {
   if (max <= 0) {
-    return "bg-blue-500";
+    return "bg-ui-bg-interactive";
   }
 
   const ratio = value / max;
 
   if (ratio > 1) {
-    return "bg-red-500";
+    return "bg-ui-tag-red-icon";
   }
 
   if (ratio >= 0.75) {
-    return "bg-amber-500";
+    return "bg-ui-tag-orange-icon";
   }
 
-  return "bg-blue-500";
+  return "bg-ui-bg-interactive";
 };
 
 /** Calm minimalist measurement meter built on `effect/ui/kit`'s `Meter`. */
@@ -45,21 +45,19 @@ export const pealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
         .root(h.div.class(cx("space-y-1.5", options.className)))
         .children(
           h.div
-            .class("flex items-center justify-between gap-2 text-xs")
+            .class("flex items-center justify-between gap-2")
             .children(
               meter
-                .label(h.span.class("text-gray-600 dark:text-obsidian-400"))
+                .label(h.span.class("txt-compact-xsmall text-ui-fg-subtle"))
                 .children(options.label),
               meter.value(
-                h.span.class("whitespace-nowrap text-gray-700 dark:text-obsidian-200 tabular-nums"),
+                h.span.class(
+                  "whitespace-nowrap txt-compact-xsmall-plus tabular-nums text-ui-fg-base",
+                ),
               ),
             ),
           meter
-            .track(
-              h.div.class(
-                "h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-obsidian-700",
-              ),
-            )
+            .track(h.div.class("h-1.5 w-full overflow-hidden rounded-full bg-ui-bg-switch-off"))
             .children(
               meter.indicator(
                 h.div.class(

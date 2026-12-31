@@ -6,9 +6,6 @@ import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealCalloutTone = "info" | "warning" | "danger" | "success";
 
-const neutralSurface =
-  "border-gray-100 bg-gray-50 dark:border-obsidian-800 dark:bg-obsidian-800/60";
-
 const toneStyles: Readonly<
   Record<
     PealCalloutTone,
@@ -17,23 +14,23 @@ const toneStyles: Readonly<
 > = {
   danger: {
     icon: pealIcons.circleAlert,
-    iconClass: "text-red-600 dark:text-red-400",
-    surface: "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40",
+    iconClass: "text-ui-tag-red-icon",
+    surface: "border-ui-tag-red-border bg-ui-bg-subtle text-ui-fg-subtle",
   },
   info: {
     icon: pealIcons.info,
-    iconClass: "text-gray-950 dark:text-white",
-    surface: neutralSurface,
+    iconClass: "text-ui-fg-muted",
+    surface: "border-ui-border-base bg-ui-bg-subtle text-ui-fg-subtle",
   },
   success: {
     icon: pealIcons.circleCheck,
-    iconClass: "text-emerald-600 dark:text-emerald-400",
-    surface: neutralSurface,
+    iconClass: "text-ui-tag-green-icon",
+    surface: "border-ui-tag-green-border bg-ui-bg-subtle text-ui-fg-subtle",
   },
   warning: {
     icon: pealIcons.triangleAlert,
-    iconClass: "text-amber-600 dark:text-amber-400",
-    surface: "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40",
+    iconClass: "text-ui-tag-orange-icon",
+    surface: "border-ui-tag-orange-border bg-ui-bg-subtle text-ui-fg-subtle",
   },
 };
 
@@ -60,7 +57,7 @@ export const pealCallout = <M, A extends View.Children<M> = []>(
     .attr("role", options.role ?? (tone === "danger" || tone === "warning" ? "alert" : "status"))
     .class(
       cx(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border px-4 py-3 text-sm sm:px-6 sm:py-4",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border px-4 py-3 txt-small",
         surface,
         options.className,
       ),
@@ -71,15 +68,13 @@ export const pealCallout = <M, A extends View.Children<M> = []>(
         .children(
           pealIcon(h, icon, cx("mt-0.5 h-4 w-4 shrink-0", iconClass)),
           h.div
-            .class("min-w-0 space-y-1")
+            .class("min-w-0 space-y-0.5")
             .children(
               h.p
-                .class("font-medium text-pretty text-gray-950 dark:text-white")
+                .class("txt-compact-small-plus text-pretty text-ui-fg-base")
                 .children(options.title),
               options.body !== undefined &&
-                h.p
-                  .class("whitespace-pre-line text-gray-600 dark:text-obsidian-300")
-                  .children(options.body),
+                h.p.class("whitespace-pre-line txt-small text-ui-fg-subtle").children(options.body),
             ),
         ),
       options.action !== undefined &&

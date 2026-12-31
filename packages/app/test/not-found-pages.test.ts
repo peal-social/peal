@@ -79,6 +79,36 @@ describe("addresses that lead nowhere", () => {
     }),
   );
 
+  it.effect("doesn't show someone's own workspace at the address of another one", () =>
+    Effect.gen(function* () {
+      const notMember = HtmlLocator.role("heading", { name: "You're not in this workspace" });
+
+      for (const [path, isShown] of [
+        ["/some-other-team/publish", true],
+        ["/northstar/publish", false],
+      ] as const) {
+        yield* liveBrowser(path);
+        const scene = yield* HtmlScene.make(App, { route: routeAt(path) }).pipe(
+          Effect.provide(layerAt(path)),
+        );
+        scene.keepPending(LoadBrowserSessionCommand.make({}));
+        scene.given((model) => ({
+          ...model,
+          authStatus: "authenticated" as const,
+          snapshot: makeInitialWorkspaceSnapshot(),
+        }));
+        scene.keepPending("persistedWorkspace");
+
+        if (isShown) {
+          scene.expect(notMember).toExist();
+          scene.expect(HtmlLocator.role("navigation")).toBeAbsent();
+        } else {
+          scene.expect(notMember).toBeAbsent();
+        }
+      }
+    }),
+  );
+
   it.effect("says a demo post doesn't exist instead of opening an empty composer", () =>
     Effect.gen(function* () {
       const path = "/demo/publish/post_nope";
