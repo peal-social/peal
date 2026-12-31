@@ -1077,6 +1077,12 @@ describe("PealCloud EU Cloudflare Containers + PlanetScale stack", () => {
         });
         const backupRes = await handleWorkerFetch(backupReq, env);
         assert.equal(backupRes.status, 500);
+        const backupJson: unknown = await backupRes.json();
+        assert.deepEqual(backupJson, {
+          edgeColo: "unknown",
+          error: "Backup execution failed.",
+          ok: false,
+        });
         assert.equal(
           backupFake.execCalls.length,
           1,

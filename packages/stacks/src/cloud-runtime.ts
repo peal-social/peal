@@ -454,9 +454,9 @@ const probeContainerHttpPath = async (input: {
       ok: response.ok,
       status: response.status,
     };
-  } catch (error: unknown) {
+  } catch {
     return {
-      error: error instanceof Error ? error.message : String(error),
+      error: "Container HTTP probe failed.",
       latencyMs: Math.max(0, input.timing.nowMillis() - startedAt),
       ok: false,
       status: null,
@@ -812,11 +812,11 @@ export class PealCloudPrimaryController {
         p95: maybeMetrics.value.p95,
         p99: maybeMetrics.value.p99,
       });
-    } catch (error: unknown) {
+    } catch {
       return jsonResponse(
         {
           edgeColo,
-          error: error instanceof Error ? error.message : String(error),
+          error: "Database RTT benchmark failed.",
           ok: false,
         },
         500,
@@ -1046,11 +1046,11 @@ export class PealCloudBackupController {
         const result = await this.runBackupOnce(edgeColo);
 
         return jsonResponse(result, result.ok ? 200 : 500);
-      } catch (error: unknown) {
+      } catch {
         return jsonResponse(
           {
             edgeColo,
-            error: error instanceof Error ? error.message : String(error),
+            error: "Backup execution failed.",
             ok: false,
           },
           500,
