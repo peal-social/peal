@@ -10,6 +10,8 @@ export const maxAdProposalsLength = 2 * 1024 * 1024;
 export const maxOpenAdProposalsLength = 1024 * 1024;
 /** How many ad accounts `WorkspaceAds` lists, with the disconnected ones that are cleaned up. */
 export const maxListedAdAccounts = 200;
+/** Longest reason of a failure on a listed ad change, in UTF-16 code units. */
+export const maxAdFailureReasonLength = 500;
 /** The name of an ad account once what the network said about it is removed. */
 export const cleanedUpAdAccountName = "Disconnected ad account";
 
@@ -19,7 +21,10 @@ interface ListedProposal {
 
 /** Whether something is still to happen: an answer from the owner, or from the ad network. */
 export const isOpenAdProposal = ({ status }: ListedProposal): boolean =>
-  status === "pendingApproval" || status === "approved" || status === "executing";
+  status === "pendingApproval" ||
+  status === "approved" ||
+  status === "executing" ||
+  status === "outcomeUnknown";
 
 interface ListedAccount {
   readonly currentMonthSpendCents: number;

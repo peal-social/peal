@@ -35,6 +35,7 @@ import {
   RevokeWebhookEndpoint,
   RollbackAdChange,
   SchedulePost,
+  ResolveAdChangeOutcome,
   ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SubmitPostForReview,
@@ -57,7 +58,7 @@ import {
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MediaType } from "@peal/shared/Platforms";
-import { platformRules } from "@peal/shared/PostText";
+import { rulesFor } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import { effectiveMonthlyXUsage } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
@@ -87,10 +88,12 @@ import { formatMediaDimensions } from "../app/MediaProbe.ts";
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
+  formatDayInZone,
   parseClockHourMinute,
   resolveTimeZoneName,
   validateScheduleForPublish,
 } from "../app/ScheduleTime.ts";
+import { publishedMetaTargetsOf } from "../state/BoostTargets.ts";
 import type { PreservedPostPart, PreservedPostParts } from "../state/PreservedPostParts.ts";
 import {
   collectPreservedPostParts,
@@ -121,8 +124,10 @@ import type {
   SampleMediaAsset,
   SampleOrganicMetric,
   SamplePost,
+  SampleReviewBatchDecision,
   SampleReviewBatchSummary,
   SampleTeamMember,
+  TargetDeliveryNote,
   TargetFirstComment,
   SampleWorkspace,
   WorkspaceHydrationSection,
@@ -281,9 +286,11 @@ const AD_REJECTION_MESSAGES = new Map(
       "This ad account already created as many campaigns as it may in 24 hours.",
     AdChangeAmountMismatch:
       "The daily budget you approved isn't the one this change sets. Refresh the page and check it again.",
+    AdChangeOutcomeKnown: "Someone already said what happened to this change. Refresh the page.",
     AdRunningBudgetsUnread:
       "Peal hasn't read the campaigns that already run in this ad account. Try again after the next sync, within 30 minutes. If it stays, reconnect the account.",
-    AdSpendCeilingExceeded: "This goes past the ad account's daily cap or monthly ceiling.",
+    AdSpendCeilingExceeded:
+      "This goes past the ad account's max daily budget per target or its monthly ceiling.",
   }),
 );
 
@@ -478,11 +485,14 @@ type DomainPostSummaryEntry = {
       readonly mediaIds: readonly string[];
       readonly text: string;
     }>;
+    readonly failureReason?: string | null;
     readonly permalink?: string;
     readonly platform: SamplePost["platforms"][number];
+    readonly platformPostId?: string | null;
     readonly socialAccountId?: string;
     readonly status?: string;
     readonly targetId?: string;
+    readonly warnings?: readonly string[];
   }>;
   readonly title?: string;
 };
@@ -835,6 +845,31 @@ const collectLiveLinks = (
     Array.map(({ permalink, platform }) => ({ platform, url: permalink })),
   );
 
+/** Why the network refused this account's copy. An older try's reason doesn't count any more. */
+const refusalReasonOf = ({ failureReason, status }: DomainPostTarget): string | null => {
+  const reason = failureReason?.trim() ?? "";
+
+  return (status === "failed" || status === "unconfirmed") && reason.length > 0 ? reason : null;
+};
+
+/** What the network said about each account it refused, or took with something missing. */
+const collectDeliveryNotes = (
+  targets: readonly DomainPostTarget[],
+): readonly TargetDeliveryNote[] =>
+  pipe(
+    targets,
+    Array.map((target) => ({
+      accountId: target.socialAccountId ?? "",
+      failureReason: refusalReasonOf(target),
+      platform: target.platform,
+      warnings: target.warnings ?? [],
+    })),
+    Array.filter(
+      ({ failureReason, warnings }) =>
+        failureReason !== null || Array.isReadonlyArrayNonEmpty(warnings),
+    ),
+  );
+
 const optionalPostSyncFlags = (
   summary: DomainPostSummaryEntry,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
@@ -911,6 +946,7 @@ const mapDomainPostEntry = (
     ...resolveOptionalPostPlatformOptions(targets, existing),
     canRetry: summary.status !== "unconfirmed",
     dayOfWeek: schedule.dayOfWeek,
+    deliveryNotes: collectDeliveryNotes(targets),
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
     failureReason: failureReasonForSummary(summary) ?? existing?.failureReason ?? null,
     firstComment: resolveFirstComment(summary.targets, targetFirstComments, existing),
@@ -952,6 +988,22 @@ export const mapDomainPostsViewToSamplePosts = (
       mapDomainPostEntry(id, summary, index, existingPostsById.get(id), timeZone),
     );
 };
+
+/** Adds where each post is live on Meta, which takes the accounts as well as the posts. */
+export const withPublishedMetaTargets = (
+  posts: readonly SamplePost[],
+  {
+    connections,
+    postsById,
+  }: {
+    readonly connections: readonly SampleConnection[];
+    readonly postsById: DomainPostsViewRecord;
+  },
+): readonly SamplePost[] =>
+  posts.map((post) => ({
+    ...post,
+    publishedMetaTargets: publishedMetaTargetsOf(postsById[post.id]?.targets ?? [], connections),
+  }));
 
 interface LiveWorkspaceHydrationResult {
   readonly error: string | null;
@@ -1110,6 +1162,9 @@ const applyConnectionsViewData = (
 
       return {
         expiresInDays,
+        ...(connection.externalAccountId !== undefined
+          ? { externalAccountId: connection.externalAccountId }
+          : {}),
         handle: connection.handle,
         health: mapConnectionHealth(connection.status),
         id,
@@ -1180,9 +1235,14 @@ const resolveProposalOptionalFields = (
     ...(prop.currentDailyBudgetCents !== undefined
       ? { currentDailyBudgetCents: prop.currentDailyBudgetCents }
       : {}),
-    estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents ?? 0,
+    ...(prop.estimatedDailySpendDeltaCents !== undefined
+      ? { estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents }
+      : {}),
+    failureReason: prop.failureReason ?? null,
+    lastRollbackError: prop.lastRollbackError ?? null,
     linkedPostId: links.linkedPostId,
     proposedDailyBudgetCents: prop.proposedDailyBudgetCents ?? 0,
+    ...(prop.targetName !== undefined ? { targetName: prop.targetName } : {}),
     targetRef: prop.targetRef ?? id,
     verificationNote: prop.liveVerifiedValue ?? links.verificationNote,
   };
@@ -1218,7 +1278,13 @@ export const applyAdsViewData = (
       currency: account.currency ?? null,
       currentMonthSpendCents: account.currentMonthSpendCents,
       dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
+      ...(account.externalAccountId !== undefined
+        ? { externalAccountId: account.externalAccountId }
+        : {}),
       id,
+      ...(account.loginCustomerId !== undefined
+        ? { loginCustomerId: account.loginCustomerId }
+        : {}),
       ...(account.changeLimits !== undefined
         ? { max24hBudgetDeltaPct: account.changeLimits.max24hBudgetDeltaPct }
         : {}),
@@ -1235,44 +1301,79 @@ export const applyAdsViewData = (
   return { ...workspace, adAccounts, changeProposals };
 };
 
+type OrganicPostRow = AnalyticsViewData["organicPosts"][string];
+
+/** The last characters of a network's post id: enough to tell two posts without words apart. */
+const shortPostId = (postId: string): string => postId.slice(-6);
+
+/** What a person recognizes the post by. Its raw id says nothing, so only the end of it shows. */
+const organicPostTitleOf = (
+  key: string,
+  row: OrganicPostRow,
+  titleInPeal: string | undefined,
+): string => {
+  const caption = row.caption?.replaceAll(/\s+/gu, " ").trim() ?? "";
+
+  return (
+    [titleInPeal?.trim() ?? "", caption].find((title) => title.length > 0) ??
+    `${socialPlatformMeta[row.platform].label} post ${shortPostId(row.externalPostId ?? key)}`
+  );
+};
+
+export const toOrganicMetrics = (
+  organicPosts: AnalyticsViewData["organicPosts"],
+  { posts, timezone }: Pick<SampleWorkspace, "posts" | "timezone">,
+): readonly SampleOrganicMetric[] => {
+  const postTitleById = new Map(posts.map((post) => [post.id, post.title]));
+
+  return Object.entries(organicPosts).map(([id, row]) => ({
+    clicks: row.clicks ?? null,
+    comments: row.comments,
+    impressions: row.impressions,
+    likes: row.likes,
+    metricKey: id,
+    origin: row.source,
+    // The page turns it into a link, so nothing but a web address gets through.
+    ...(row.permalink?.startsWith("https://") === true ? { permalink: row.permalink } : {}),
+    platform: row.platform,
+    postId: row.postId ?? id,
+    postTitle: organicPostTitleOf(
+      id,
+      row,
+      row.postId === null ? undefined : postTitleById.get(row.postId),
+    ),
+    publishedDate: formatDayInZone(row.publishedAt, timezone),
+    quotes: row.quotes ?? null,
+    reach: row.reach ?? null,
+    saves: row.saves,
+    shares: row.shares,
+    views: row.views,
+  }));
+};
+
 const applyAnalyticsViewData = (
   workspace: SampleWorkspace,
   analyticsData: AnalyticsViewData,
 ): SampleWorkspace => {
-  const postTitleById = new Map(workspace.posts.map((post) => [post.id, post.title]));
-  const organicMetrics: SampleOrganicMetric[] = Object.entries(analyticsData.organicPosts).map(
-    ([id, row]) => {
-      const lookupId = row.postId ?? id;
-
-      return {
-        comments: row.comments,
-        impressions: row.impressions,
-        likes: row.likes,
-        origin: row.source,
-        platform: row.platform,
-        postId: lookupId,
-        postTitle: postTitleById.get(lookupId) ?? lookupId,
-        publishedDate: "Synced",
-        shares: row.shares,
-        views: row.views,
-      };
-    },
-  );
+  const organicMetrics = toOrganicMetrics(analyticsData.organicPosts, workspace);
   const adCampaigns: SampleAdCampaign[] = Object.values(analyticsData.paidCampaigns).map((row) => ({
     adAccountId: row.adAccountId,
     attributionWindow: row.attributionWindow,
+    ...(row.attributionWindowSource !== undefined
+      ? { attributionWindowSource: row.attributionWindowSource }
+      : {}),
     clicks: row.clicks,
     conversionAction: row.conversionAction,
     conversions: row.conversions,
     currency: row.currency,
-    dailyBudgetCents: null,
+    dailyBudgetCents: row.dailyBudgetCents ?? null,
     id: row.campaignId,
     impressions: row.impressions,
     linkedPostId: row.linkedPostId,
-    name: row.campaignId,
+    name: row.campaignName ?? row.campaignId,
     network: row.network,
     spendCents: row.spendCents,
-    status: null,
+    status: row.campaignStatus ?? null,
   }));
 
   return {
@@ -1445,6 +1546,35 @@ const loadReviewMedia = async (
 type ReviewBatchViews = (typeof WorkspaceReviews)["~state"]["batches"];
 
 /**
+ * How many answers of each kind still count. The list can leave out answers, and then says nothing
+ * about them, so neither does this.
+ */
+const currentDecisionCounts = (
+  batch: ReviewBatchViews[string],
+  {
+    decisions,
+    outdatedCount,
+  }: {
+    readonly decisions: readonly SampleReviewBatchDecision[];
+    readonly outdatedCount: number;
+  },
+): Pick<SampleReviewBatchSummary, "approvedCount" | "changesRequestedCount"> => {
+  const { approvedCount, changesRequestedCount } = batch;
+  if (approvedCount === undefined || changesRequestedCount === undefined) {
+    return {};
+  }
+
+  if (batch.decisions === undefined) {
+    return outdatedCount === 0 ? { approvedCount, changesRequestedCount } : {};
+  }
+
+  const current = decisions.filter(({ outdated }) => !outdated);
+  const approved = current.filter(({ decision }) => decision === "approved").length;
+
+  return { approvedCount: approved, changesRequestedCount: current.length - approved };
+};
+
+/**
  * Review batches as the workspace shows them. An answer to an older revision of a post no longer
  * counts, so a completed batch is open again until the reviewer has answered for the new version.
  */
@@ -1454,15 +1584,32 @@ export const toReviewBatchSummaries = (
   timezone: string,
 ): readonly SampleReviewBatchSummary[] =>
   Object.entries(batches).map(([id, batch]) => {
+    const isOutdated = (postId: string, revision: number | undefined): boolean =>
+      revision !== undefined && (posts[postId]?.revision ?? 0) > revision;
     const outdatedCount = Object.entries(batch.answeredRevisions ?? {}).filter(
-      ([postId, revision]) => (posts[postId]?.revision ?? 0) > revision,
+      ([postId, revision]) => isOutdated(postId, revision),
     ).length;
+    const decisions = Object.entries(batch.decisions ?? {}).map(
+      ([postId, entry]): SampleReviewBatchDecision => ({
+        comment: entry.commentPreview,
+        ...(entry.commentTruncated === true ? { commentTruncated: true } : {}),
+        decidedAt: DateTime.formatIso(entry.decidedAt),
+        decision: entry.decision,
+        outdated: isOutdated(postId, entry.revision),
+        postId,
+        reviewerName: entry.reviewerName,
+        ...(entry.revision !== undefined ? { revision: entry.revision } : {}),
+      }),
+    );
 
     return {
+      ...currentDecisionCounts(batch, { decisions, outdatedCount }),
       decidedCount: Math.max(0, batch.decidedCount - outdatedCount),
+      ...(batch.decisions !== undefined ? { decisions } : {}),
       expiresAtLabel: formatDateTimeInZone(batch.expiresAt, timezone),
       id,
       postCount: batch.postCount,
+      ...(batch.postIds !== undefined ? { postIds: [...batch.postIds] } : {}),
       status: batch.status === "completed" && outdatedCount > 0 ? "open" : batch.status,
       title: batch.title,
     };
@@ -1658,7 +1805,10 @@ export const hydrateLiveWorkspaceDetailed = async (
   });
   acc = applyCoreRead(acc, "posts", views.postsView, (workspace, data) => ({
     ...workspace,
-    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, workspace.timezone),
+    posts: withPublishedMetaTargets(
+      mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, workspace.timezone),
+      { connections: workspace.connections, postsById: data.posts },
+    ),
     postsSynced: true,
   }));
   acc = applyCoreRead(acc, "ads", views.adsView, (workspace, data) =>
@@ -1817,17 +1967,24 @@ const buildXOverrideParts = (input: {
 const resolveTargetFirstComment = (
   platform: SocialPlatform,
   {
+    options,
     socialAccountId,
     targetFirstComments,
     trimmedFirstComment,
     usedFallbackConnection,
   }: {
+    readonly options?: TargetOptions | undefined;
     readonly socialAccountId: string;
     readonly targetFirstComments: readonly TargetFirstComment[] | undefined;
     readonly trimmedFirstComment: string;
     readonly usedFallbackConnection: boolean;
   },
 ): string | undefined => {
+  const followUps = rulesFor(platform, options).followUps;
+  if (followUps === undefined) {
+    return undefined;
+  }
+
   if (targetFirstComments !== undefined && Array.isReadonlyArrayNonEmpty(targetFirstComments)) {
     return firstCommentForTarget(
       platform,
@@ -1837,7 +1994,7 @@ const resolveTargetFirstComment = (
     );
   }
 
-  return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
+  return trimmedFirstComment.length > 0 && followUps.kind === "comment"
     ? trimmedFirstComment
     : undefined;
 };
@@ -1846,6 +2003,7 @@ const resolveTargetOverrideParts = (input: {
   readonly accountId: string;
   readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
   readonly hasSelfReply: boolean;
+  readonly options?: TargetOptions | undefined;
   readonly platform: SocialPlatform;
   readonly preservedParts?: PreservedPostParts | undefined;
   readonly primaryPart: {
@@ -1875,18 +2033,14 @@ const resolveTargetOverrideParts = (input: {
     return buildXOverrideParts(input);
   }
 
-  if (
-    platformRules[input.platform].followUps?.kind === "comment" &&
-    input.hasSelfReply &&
-    input.targetFirstComment === undefined
-  ) {
+  if (input.hasSelfReply && rulesFor(input.platform, input.options).followUps?.kind !== "thread") {
     return [input.primaryPart];
   }
 
   return undefined;
 };
 
-const buildPostPartsAndTargets = (input: {
+export const buildPostPartsAndTargets = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
@@ -1939,6 +2093,7 @@ const buildPostPartsAndTargets = (input: {
         usedFallbackConnection,
       });
       const targetFirstComment = resolveTargetFirstComment(platform, {
+        options,
         socialAccountId: accountId,
         targetFirstComments: input.targetFirstComments,
         trimmedFirstComment,
@@ -1949,6 +2104,7 @@ const buildPostPartsAndTargets = (input: {
         accountId,
         altTextField,
         hasSelfReply: parts.length > 1,
+        options,
         platform,
         primaryPart,
         safeMediaIds,
@@ -2216,6 +2372,7 @@ export const proposeAdChangeRpc = (input: {
   readonly proposedDailyBudgetCents: number;
   readonly proposedValue: string;
   readonly rationale: string;
+  readonly specJson?: string | undefined;
   readonly targetRef: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly proposalId: string }>> => {
@@ -2237,6 +2394,7 @@ export const proposeAdChangeRpc = (input: {
           proposedDailyBudgetCents: Math.max(0, Math.trunc(input.proposedDailyBudgetCents)),
           proposedValue: input.proposedValue,
           rationale: input.rationale,
+          ...(input.specJson !== undefined ? { specJson: input.specJson } : {}),
           targetRef: input.targetRef,
           workspaceId: wsId,
         }),
@@ -2296,6 +2454,24 @@ export const rollbackAdChangeRpc = (input: {
       client.RollbackAdChange(
         new RollbackAdChange({
           adAccountId: AdAccountId.make(input.adAccountId),
+          proposalId: AdChangeProposalId.make(input.proposalId),
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+    ),
+  );
+
+export const resolveAdChangeOutcomeRpc = (input: {
+  readonly outcome: "applied" | "notApplied";
+  readonly proposalId: string;
+  readonly workspaceId: string;
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ResolveAdChangeOutcome(
+        new ResolveAdChangeOutcome({
+          outcome: input.outcome,
           proposalId: AdChangeProposalId.make(input.proposalId),
           workspaceId: wsId,
         }),

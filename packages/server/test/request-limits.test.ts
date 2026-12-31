@@ -15,7 +15,11 @@ import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalS
 import { networkOf } from "../src/http/RequestCallers.ts";
 import type { RequestLimitValues } from "../src/http/RequestLimits.ts";
 import { makeRequestLimiter, RequestLimits } from "../src/http/RequestLimits.ts";
-import { MAX_MCP_INITIALIZE_BYTES } from "../src/mcp/McpSessions.ts";
+import {
+  MAX_MCP_INITIALIZE_BYTES,
+  MAX_MCP_SESSIONS,
+  McpSessionLimits,
+} from "../src/mcp/McpSessions.ts";
 import { inAWeek, startMemoryServer } from "./support/memory-server.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
@@ -183,7 +187,10 @@ describe("the paths with limits", () => {
       const statusOf = (path: string) =>
         Effect.promise(async () => (await server.handler(new Request(`${API}${path}`))).status);
       const limited = [
+        "/api/auth/oauth2/register",
+        "/api/auth/sign-in/email",
         "/api/auth/sso/saml2/sp/acs/peal_ws",
+        "/API//auth/oauth2/%72egister",
         "/api/mcp",
         "/api/public/connect/con_token",
         "/api/public/review/rev_token",
@@ -884,6 +891,30 @@ describe("MCP sessions", () => {
       expect((yield* server.use(other, theirs)).status).toBe(200);
     }).pipe(Effect.scoped),
   );
+
+  it.live("end the oldest of whoever has the most when everyone has too many together", () =>
+    Effect.gen(function* () {
+      const server = yield* startMcp({ mcpSessions: { everyone: 3 } });
+      const theirs = yield* server.startedId(other);
+      const crowd = yield* Effect.forEach([1, 2, 3], () => server.startedId(testWorkspaceId), {
+        concurrency: 1,
+      });
+
+      // Theirs was unused for longest, but the other person is the one who opened too many.
+      expect((yield* server.use(other, theirs)).status).toBe(200);
+      const statuses = yield* Effect.forEach(
+        crowd,
+        (sessionId) => Effect.map(server.use(testWorkspaceId, sessionId), ({ status }) => status),
+        { concurrency: 1 },
+      );
+      expect(statuses).toEqual([404, 200, 200]);
+    }).pipe(Effect.scoped),
+  );
+
+  it("fit in what the MCP server keeps, so it never ends one on its own", () => {
+    const { everyone } = Effect.runSync(McpSessionLimits);
+    expect(everyone).toBeLessThan(MAX_MCP_SESSIONS);
+  });
 
   it.live("answer only the person who started them", () =>
     Effect.gen(function* () {

@@ -258,6 +258,8 @@ describe("Peal Ads, Agency Reviews, Analytics & Settings Suite", () => {
               onDismissBoostPrompt: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onRejectProposal: () => ProbeMessage.Noop(),
+              onChangeBoostDraft: () => ProbeMessage.Noop(),
+              onResolveOutcome: () => ProbeMessage.Noop(),
               onRollbackProposal: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),

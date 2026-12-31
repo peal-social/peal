@@ -6,7 +6,11 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "@peal/app/workspace-data";
-import { PealApi, SyncAdAccountMonthSpend } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  PealApi,
+  SyncAdAccountMonthSpend,
+} from "@peal/domain";
 import {
   AdAdapterRegistryLive,
   AuthService,
@@ -283,33 +287,24 @@ describe("Peal End-to-End Journeys", () => {
           Schema.decodeSync(McpCallResponse)(proposedRaw).result.isError
         ).toBe(false);
 
-        // 1b. Owner connects the Meta Ad Account (starts read-only) and approves writes with a $250/day cap
-        const connectAdRes = yield* Effect.promise(
-          async () =>
-            await handler(
-              new Request("https://api.peal.example/v1/ConnectAdAccount", {
-                body: JSON.stringify({
-                  input: {
-                    adAccountId: "ad_meta_1",
-                    currency: "USD",
-                    defaultAttributionWindow: "1d_view_7d_click",
-                    displayName: "Northstar Meta Ads",
-                    externalAccountId: "act_e2e_1",
-                    network: "meta",
-                    vaultRef: "vault:meta:e2e",
-                    workspaceId: wsId,
-                  },
-                }),
-                headers: {
-                  authorization: "Bearer owner_session",
-                  "content-type": "application/json",
-                },
-                method: "POST",
-              })
-            )
-        );
-
-        expect(connectAdRes.status).toBe(200);
+        // 1b. Owner connects the Meta Ad Account (via OAuth callback / system path) and approves writes with a $250/day cap
+        yield* Effect.gen(function* connectAd() {
+          const auth = yield* AuthService;
+          const peal = yield* PealApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_meta_1"),
+              currency: "USD",
+              defaultAttributionWindow: "1d_view_7d_click",
+              displayName: "Northstar Meta Ads",
+              externalAccountId: "act_e2e_1",
+              network: "meta",
+              vaultRef: "vault:meta:e2e",
+              workspaceId: wsId,
+            }),
+            { headers: yield* auth.internalSystemHeaders("e2e-test") }
+          );
+        }).pipe(Effect.provide(runtimeWithAuth));
 
         const approveBody = JSON.stringify({
           input: {
@@ -483,7 +478,7 @@ describe("Peal End-to-End Journeys", () => {
         );
         yield* posts.expect(Locator.text("Boost post")).toExist();
         yield* posts.click(
-          HtmlLocator.role("button", { name: "Propose $50/day boost" })
+          HtmlLocator.role("button", { name: "Propose boost" })
         );
         // The approval button names the budget that runs, not the proposer's text.
         yield* posts

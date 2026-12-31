@@ -41,7 +41,7 @@ import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../src/db/PlatformStore.ts";
 import { resolveSocialOAuthScopes } from "../src/http/oauth/descriptors.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
@@ -271,12 +271,12 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         });
         yield* store.saveMediaAsset({
           byteSize: 95_000,
-          contentType: "image/png",
+          contentType: "image/jpeg",
           createdAtIso: "2026-12-20T00:00:00Z",
-          fileName: "chart.png",
+          fileName: "chart.jpg",
           mediaAssetId: mediaSecond,
-          objectKey: `workspaces/${wsId}/media/${mediaSecond}/chart.png`,
-          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+          objectKey: `workspaces/${wsId}/media/${mediaSecond}/chart.jpg`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.jpg`,
           workspaceId: wsId,
         });
 
@@ -292,10 +292,6 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
                 },
                 mediaIds: [mediaRoot, mediaSecond],
                 text: "Main cross-platform launch post",
-              },
-              {
-                mediaIds: [],
-                text: "Self-reply 2/2 for thread networks",
               },
             ],
             postId,
@@ -373,7 +369,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           },
           {
             altText: undefined,
-            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.jpg`,
           },
         ]);
 
@@ -403,9 +399,22 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
       return Effect.gen(function* () {
         yield* TestClock.adjust(Duration.hours(24));
         const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
         const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
           platforms: ["linkedin", "instagram", "facebook", "youtube", "x", "bluesky", "threads"],
           workspaceId: "ws_comment_fallback",
+        });
+
+        const sharedVideoId = MediaAssetId.make("med_cf_video");
+        yield* store.saveMediaAsset({
+          byteSize: 100_000,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "launch.mp4",
+          mediaAssetId: sharedVideoId,
+          objectKey: `workspaces/${wsId}/media/${sharedVideoId}/launch.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${sharedVideoId}/launch.mp4`,
+          workspaceId: wsId,
         });
 
         const postId = PostId.make("post_comment_fallback_1");
@@ -413,7 +422,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           new CreatePost({
             idempotencyKey: "idem_comment_fallback_1",
             parts: [
-              { mediaIds: [], text: "Main announcement" },
+              { mediaIds: [sharedVideoId], text: "Main announcement" },
               { mediaIds: [], text: "Link in first comment / follow-up" },
             ],
             postId,
@@ -672,6 +681,25 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const afterCount = (yield* Metric.value(warningMetric)).count;
         expect(afterCount).toBe(beforeCount + 1);
 
+        yield* harness.runtime.control.drain;
+        const warnedPostsView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(warnedPostsView?.posts[postId]?.status).toBe("published");
+        expect(warnedPostsView?.posts[postId]?.targets?.[0]?.warnings).toEqual([
+          "Post published to LinkedIn, but optional first comment failed: 403",
+        ]);
+        const sentWarningEmails = yield* (yield* Mailer).getSentEmails;
+        expect(
+          sentWarningEmails.some(
+            ({ email }) =>
+              email.kind === "postPublishWarnings" &&
+              email.targets.some((target) =>
+                target.warnings.includes(
+                  "Post published to LinkedIn, but optional first comment failed: 403",
+                ),
+              ),
+          ),
+        ).toBe(true);
+
         // Two posts with identical body but different firstComment must NOT collide in 23h dedupe.
         const secondPostId = PostId.make("post_warn_2");
         yield* peal.CreatePost(
@@ -824,16 +852,29 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const peal = yield* PealApi.Client;
 
         // 1. Account with explicit YouTube firstComment and youtube.force-ssl scope delivers it
+        const store = yield* OperationalStore;
         const ytGranted = yield* seedWorkspaceAccounts({
           platforms: ["youtube"],
           workspaceId: "ws_yt_fc_granted",
+        });
+
+        const ytGrantedVideoId = MediaAssetId.make("med_yt_fc_granted_vid");
+        yield* store.saveMediaAsset({
+          byteSize: 100_000,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "demo.mp4",
+          mediaAssetId: ytGrantedVideoId,
+          objectKey: `workspaces/${ytGranted.wsId}/media/${ytGrantedVideoId}/demo.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${ytGranted.wsId}/media/${ytGrantedVideoId}/demo.mp4`,
+          workspaceId: ytGranted.wsId,
         });
 
         const grantedPostId = PostId.make("post_yt_fc_granted");
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_yt_fc_granted",
-            parts: [{ mediaIds: [], text: "YouTube demo video" }],
+            parts: [{ mediaIds: [ytGrantedVideoId], text: "YouTube demo video" }],
             postId: grantedPostId,
             targets: [
               {
@@ -889,11 +930,23 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           workspaceId: "ws_fc_legacy_scopes",
         });
 
+        const legacyVideoId = MediaAssetId.make("med_fc_legacy_vid");
+        yield* store.saveMediaAsset({
+          byteSize: 100_000,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "legacy.mp4",
+          mediaAssetId: legacyVideoId,
+          objectKey: `workspaces/${legacy.wsId}/media/${legacyVideoId}/legacy.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${legacy.wsId}/media/${legacyVideoId}/legacy.mp4`,
+          workspaceId: legacy.wsId,
+        });
+
         const legacyPostId = PostId.make("post_fc_legacy_1");
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_fc_legacy_1",
-            parts: [{ mediaIds: [], text: "Legacy scope post body" }],
+            parts: [{ mediaIds: [legacyVideoId], text: "Legacy scope post body" }],
             postId: legacyPostId,
             targets: [
               {
@@ -946,6 +999,18 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         );
         expect(legacyFbCall?.firstComment).toBeUndefined();
         expect(legacyYtCall?.firstComment).toBeUndefined();
+
+        // Missing first-comment scope warnings MUST surface on WorkspacePosts targets (never silent green!)
+        yield* harness.runtime.control.drain;
+        const legacyPostsView = yield* peal.WorkspacePosts.get(legacy.wsId, {
+          headers: legacy.ownerHeaders,
+        });
+        expect(legacyPostsView?.posts[legacyPostId]?.status).toBe("published");
+        for (const target of legacyPostsView?.posts[legacyPostId]?.targets ?? []) {
+          expect(target.warnings).toEqual([
+            "First comment not posted. Reconnect this account to allow Peal to post comments.",
+          ]);
+        }
       }).pipe(
         Effect.provide([
           harness.fullLayer,

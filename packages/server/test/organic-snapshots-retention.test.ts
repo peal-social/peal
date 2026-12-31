@@ -89,6 +89,7 @@ const PostsResponseSchema = Schema.Struct({
       likes: Schema.NullOr(Schema.Int),
       organizationId: Schema.String,
       platform: Schema.String,
+      permalink: Schema.optional(Schema.NullOr(Schema.String)),
       platformPostId: Schema.String,
       postId: Schema.NullOr(Schema.String),
       profileId: Schema.NullOr(Schema.String),
@@ -118,6 +119,7 @@ const DeltaResponseSchema = Schema.Struct({
         impressions: Schema.NullOr(Schema.Int),
         likes: Schema.NullOr(Schema.Int),
         platform: Schema.String,
+        permalink: Schema.optional(Schema.NullOr(Schema.String)),
         platformPostId: Schema.String,
         profileId: Schema.NullOr(Schema.String),
         snapshotDate: Schema.String,
@@ -472,6 +474,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           expect(fresh?.shares).toBe(19);
           expect(fresh?.quotes).toBeNull();
           expect(fresh?.postId).toBeNull();
+          expect(fresh?.permalink).toBe("https://www.instagram.com/p/ig_post_1/");
           expect(fresh?.profileId).toBe(profileId);
           expect(fresh?.granularity).toBe("lifetime");
           expect(fresh?.snapshotDate).toBe("2026-12-18");
@@ -492,12 +495,12 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             headers: harness.ownerHeaders,
           });
           const domainOld = domainAnalytics?.organicPosts[`${igAccountId}:ig_post_old`];
-          expect(domainOld?.views).toBe(0);
-          expect(domainOld?.impressions).toBe(0);
-          expect(domainOld?.comments).toBe(0);
-          expect(domainOld?.likes).toBe(0);
-          expect(domainOld?.saves).toBe(0);
-          expect(domainOld?.shares).toBe(0);
+          expect(domainOld?.views).toBeNull();
+          expect(domainOld?.impressions).toBeNull();
+          expect(domainOld?.comments).toBeNull();
+          expect(domainOld?.likes).toBeNull();
+          expect(domainOld?.saves).toBeNull();
+          expect(domainOld?.shares).toBeNull();
 
           // Read /v1/analytics/delta
           const deltaRes = yield* Effect.promise(() =>

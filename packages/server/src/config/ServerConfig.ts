@@ -17,6 +17,13 @@ export class ServerConfigValidationError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
+/**
+ * Where a visitor's address is read. A header is only worth reading when a proxy in front of Peal
+ * always sets it: anyone else can write it too, and pick an address of their own.
+ */
+export const TrustedProxyHeader = Schema.Literals(["cf-connecting-ip", "x-forwarded-for", "none"]);
+export type TrustedProxyHeader = typeof TrustedProxyHeader.Type;
+
 export interface AxiomOtlpConfig {
   readonly apiToken: Redacted.Redacted<string>;
   readonly baseUrl: string;
@@ -91,6 +98,7 @@ export interface ServerConfigValues {
   readonly tiktokClientKey: Option.Option<string>;
   readonly tiktokClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly tiktokRedirectUri: Option.Option<string>;
+  readonly trustProxyHeader: TrustedProxyHeader;
   readonly xAdsConsumerKey: Option.Option<string>;
   readonly xAdsConsumerSecret: Option.Option<Redacted.Redacted<string>>;
   readonly xAdsEnabled: boolean;
@@ -292,9 +300,12 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   tiktokClientKey: optionalNonEmptyString("TIKTOK_CLIENT_KEY"),
   tiktokClientSecret: optionalNonEmptyRedacted("TIKTOK_CLIENT_SECRET"),
   tiktokRedirectUri: optionalNonEmptyString("TIKTOK_REDIRECT_URI"),
+  trustProxyHeader: Config.schema(TrustedProxyHeader, "PEAL_TRUST_PROXY_HEADER").pipe(
+    Config.withDefault("none"),
+  ),
   xAdsConsumerKey: optionalNonEmptyString("X_ADS_CONSUMER_KEY"),
   xAdsConsumerSecret: optionalNonEmptyRedacted("X_ADS_CONSUMER_SECRET"),
-  xAdsEnabled: Config.Boolean("X_ADS_ENABLED").pipe(Config.withDefault(true)),
+  xAdsEnabled: Config.Boolean("X_ADS_ENABLED").pipe(Config.withDefault(false)),
   xClientId: optionalNonEmptyString("X_CLIENT_ID"),
   xClientSecret: optionalNonEmptyRedacted("X_CLIENT_SECRET"),
   youtubeClientId: optionalNonEmptyString("YOUTUBE_CLIENT_ID"),
@@ -308,6 +319,9 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
     strictDomainSync: true,
   })),
 );
+
+export const isProductionServer = (config: Pick<ServerConfigValues, "nodeEnv">): boolean =>
+  config.nodeEnv.trim().toLowerCase() === "production";
 
 /** Values that earlier versions of the public deployment stack generated for local stages. */
 const PUBLISHED_STAGE_SECRET = /^local-.+-(?:better-auth-secret|encryption-key)-0123456789/u;
@@ -387,7 +401,7 @@ export const validateServerConfigSecrets = (
 export const productionEmailConfigWarning = (
   config: Pick<ServerConfigValues, "nodeEnv" | "resendApiKey">,
 ): Option.Option<string> => {
-  if (config.nodeEnv.trim().toLowerCase() === "production" && Option.isNone(config.resendApiKey)) {
+  if (isProductionServer(config) && Option.isNone(config.resendApiKey)) {
     return Option.some(
       "NODE_ENV=production requires email verification for email/password sign-in, but RESEND_API_KEY is unset. Verification emails cannot be sent; configure RESEND_API_KEY (+ PEAL_EMAIL_FROM) or an OAuth/OIDC provider (GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET or GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET).",
     );
@@ -395,6 +409,21 @@ export const productionEmailConfigWarning = (
 
   return Option.none();
 };
+
+/**
+ * Returns a startup warning when a proxy serves Peal over HTTPS but nothing says which header it
+ * puts a visitor's address in. Everyone then counts as one visitor, the proxy itself.
+ */
+export const productionProxyConfigWarning = (
+  config: Pick<ServerConfigValues, "apiUrl" | "nodeEnv" | "trustProxyHeader">,
+): Option.Option<string> =>
+  isProductionServer(config) &&
+  config.trustProxyHeader === "none" &&
+  config.apiUrl.startsWith("https://")
+    ? Option.some(
+        "PEAL_API_URL is an https address, so a proxy sits in front of Peal, but PEAL_TRUST_PROXY_HEADER is unset. All visitors share the proxy's address and one set of sign-in limits. Set it to x-forwarded-for behind Caddy, Nginx or Traefik, or to cf-connecting-ip behind Cloudflare.",
+      )
+    : Option.none();
 
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigValues>()(
   "Peal/ServerConfig",
@@ -480,9 +509,10 @@ export const makeTestServerConfig = (
   tiktokClientKey: Option.none(),
   tiktokClientSecret: Option.none(),
   tiktokRedirectUri: Option.none(),
+  trustProxyHeader: "none",
   xAdsConsumerKey: Option.none(),
   xAdsConsumerSecret: Option.none(),
-  xAdsEnabled: true,
+  xAdsEnabled: false,
   xClientId: Option.none(),
   xClientSecret: Option.none(),
   youtubeClientId: Option.none(),

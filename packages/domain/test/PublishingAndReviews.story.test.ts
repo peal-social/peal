@@ -50,12 +50,15 @@ import {
   PostUpdated,
   RecordTargetLiveVerification,
   RecordTargetOutcome,
+  RetryTarget,
   ReviewPost,
   SchedulePost,
   StartPostPublishing,
   SubmitPostForReview,
   TargetLiveVerified,
+  TargetNotRetryable,
   TargetOutcomeRecorded,
+  TargetRetried,
   UpdatePost,
 } from "../src/publishing/Post.command.ts";
 import {
@@ -3929,6 +3932,281 @@ describe("Publishing & Reviews models", () => {
           inboxRef,
           new PostPublishingStarted({ postId: draftInboxPostId, round: 1, workspaceId: wsId }),
         ),
+      );
+    },
+  );
+
+  it.effect(
+    "propagates warnings, truncated failureReason, and platformPostId to WorkspacePosts/webhooks and isolates single-target RetryTarget",
+    () => {
+      const wsId = WorkspaceId.make("ws_pr_a4_story");
+      const ownerId = UserId.make("usr_pr_a4_owner");
+      const postId = PostId.make("post_pr_a4_1");
+      const postRef = Post.ref(postId);
+      const socA = SocialAccountId.make("soc_pr_a4_a");
+      const socB = SocialAccountId.make("soc_pr_a4_b");
+      const tgtA = PostTargetId.make("tgt_pr_a4_a");
+      const tgtB = PostTargetId.make("tgt_pr_a4_b");
+      const scheduledAt = DateTime.makeUnsafe("2026-12-30T15:00:00.000Z");
+      const longReason = "E".repeat(2500);
+      const truncatedReason = "E".repeat(2000);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_pr_a4_1",
+            parts: [{ mediaIds: [], text: "PR-A4 warnings and retry isolation story" }],
+            postId,
+            targets: [
+              { platform: "bluesky", socialAccountId: socA, targetId: tgtA },
+              { platform: "linkedin", socialAccountId: socB, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new PostCreated({
+            idempotencyKey: "idem_pr_a4_1",
+            parts: [{ mediaIds: [], text: "PR-A4 warnings and retry isolation story" }],
+            postId,
+            targets: [
+              { platform: "bluesky", socialAccountId: socA, targetId: tgtA },
+              { platform: "linkedin", socialAccountId: socB, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId }),
+        Story.when(
+          new SchedulePost({
+            postId,
+            revision: 0,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId, workspaceId: wsId })),
+        Story.then(postRef, new PostPublishingStarted({ postId, round: 1, workspaceId: wsId })),
+        // Both targets fail in round 1 (with >2000 char failureReason truncated cleanly)
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: longReason,
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId,
+            status: "failed",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new TargetOutcomeRecorded({
+            failureReason: truncatedReason,
+            liveVerification: "unknown",
+            nextPostStatus: "publishing",
+            permalink: null,
+            platform: "bluesky",
+            platformPostId: null,
+            postId,
+            round: 1,
+            socialAccountId: socA,
+            status: "failed",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "LinkedIn 429 rate limited",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new TargetOutcomeRecorded({
+            failureReason: "LinkedIn 429 rate limited",
+            liveVerification: "unknown",
+            nextPostStatus: "failed",
+            permalink: null,
+            platform: "linkedin",
+            platformPostId: null,
+            postId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: truncatedReason,
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "bluesky",
+                socialAccountId: socA,
+                status: "failed",
+                targetId: tgtA,
+              },
+              {
+                failureReason: "LinkedIn 429 rate limited",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "linkedin",
+                socialAccountId: socB,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
+            socialAccountId: socB,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.failed",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.call(PublishDispatcher.emitWorkspaceEvent, { subjectId: postId, workspaceId: wsId }),
+        Story.succeed(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const targetA = view.posts[postId]?.targets?.find((target) => target.targetId === tgtA);
+          const targetB = view.posts[postId]?.targets?.find((target) => target.targetId === tgtB);
+          expect(targetA?.failureReason).toBe(truncatedReason);
+          expect(targetB?.failureReason).toBe("LinkedIn 429 rate limited");
+        }),
+        // Single-target RetryTarget resets ONLY tgtA, preserves tgtB as failed, and preserves scheduledAt!
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new RetryTarget({ postId, targetId: tgtA, workspaceId: wsId })),
+        Story.then(
+          postRef,
+          new TargetRetried({ postId, round: 2, targetId: tgtA, workspaceId: wsId }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId,
+          retryTargetIds: [tgtA],
+          round: 2,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        // Retrying tgtA again while pending is rejected with TargetNotRetryable
+        Story.when(new RetryTarget({ postId, targetId: tgtA, workspaceId: wsId })),
+        Story.rejected(new TargetNotRetryable({ currentStatus: "pending", targetId: tgtA })),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const post = view.posts[postId];
+          expect(post?.status).toBe("publishing");
+          expect(post?.scheduledAt).toEqual(scheduledAt);
+          const targetA = post?.targets?.find((target) => target.targetId === tgtA);
+          const targetB = post?.targets?.find((target) => target.targetId === tgtB);
+          expect(targetA?.status).toBe("pending");
+          expect(targetA?.failureReason).toBeNull();
+          expect(targetB?.status).toBe("failed");
+          expect(targetB?.failureReason).toBe("LinkedIn 429 rate limited");
+        }),
+        // tgtA publishes live WITH warnings -> post settles as partialFailure (tgtB still failed),
+        // warnings & platformPostId project to WorkspacePosts and post.finished/post.partial webhooks!
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://bsky.app/profile/northstar/post/abc",
+            platformPostId: "at://did:plc:northstar/app.bsky.feed.post/abc",
+            postId,
+            status: "published",
+            targetId: tgtA,
+            warnings: ["Root post published to Bluesky, but thread reply #2 failed"],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "partialFailure",
+            permalink: "https://bsky.app/profile/northstar/post/abc",
+            platform: "bluesky",
+            platformPostId: "at://did:plc:northstar/app.bsky.feed.post/abc",
+            postId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://bsky.app/profile/northstar/post/abc",
+                platform: "bluesky",
+                socialAccountId: socA,
+                status: "published",
+                targetId: tgtA,
+                warnings: ["Root post published to Bluesky, but thread reply #2 failed"],
+              },
+              {
+                failureReason: "LinkedIn 429 rate limited",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "linkedin",
+                socialAccountId: socB,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
+            socialAccountId: socA,
+            status: "published",
+            targetId: tgtA,
+            warnings: ["Root post published to Bluesky, but thread reply #2 failed"],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.failed",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.call(PublishDispatcher.emitWorkspaceEvent, { subjectId: postId, workspaceId: wsId }),
+        Story.succeed(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+        Story.call(PublishDispatcher.emitWorkspaceEvent, { subjectId: postId, workspaceId: wsId }),
+        Story.succeed(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const targetA = view.posts[postId]?.targets?.find((target) => target.targetId === tgtA);
+          expect(targetA?.status).toBe("published");
+          expect(targetA?.platformPostId).toBe("at://did:plc:northstar/app.bsky.feed.post/abc");
+          expect(targetA?.warnings).toEqual([
+            "Root post published to Bluesky, but thread reply #2 failed",
+          ]);
+        }),
       );
     },
   );

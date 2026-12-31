@@ -90,7 +90,7 @@ def test_webhooks_keep_the_client_settings(client_type):
     client = client_type(token="test", base_url="https://peal.example.com")
     assert client.webhooks is client.webhooks
     assert client.webhooks._raw_client._client_wrapper is client._client_wrapper
-    assert callable(client.webhooks.register)
+    assert callable(client.webhooks.send_test)
 
 
 async def test_async_requests_run_at_the_same_time():

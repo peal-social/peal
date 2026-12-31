@@ -120,7 +120,9 @@ const expectBudgetRead = (
   budgetRef: string,
   dailyBudgetCents: number,
   workspaceId: WorkspaceId,
+  targetName?: string,
 ) => {
+  const name = targetName === undefined ? {} : { targetName };
   adWebhookTagSeq += 1;
   const tag = `ad_read_${String(adWebhookTagSeq)}`;
 
@@ -130,6 +132,7 @@ const expectBudgetRead = (
       active: false,
       budgetRef,
       dailyBudgetCents,
+      ...name,
     }),
     Story.then(
       AdChangeProposal.ref(proposalId),
@@ -138,6 +141,7 @@ const expectBudgetRead = (
         campaignActive: false,
         currentDailyBudgetCents: dailyBudgetCents,
         proposalId,
+        ...name,
         workspaceId,
       }),
     ),
@@ -733,6 +737,49 @@ describe("Ads Change Sheet & Analytics separation", () => {
       );
     },
   );
+
+  it.effect("records a sync only when it brings something new, whichever field it is", () => {
+    const metricKey = PostMetricKey.make("sa_ig_1:ig_repeat");
+    const synced = {
+      clicks: null,
+      comments: 0,
+      externalPostId: "ig_repeat",
+      impressions: 0,
+      likes: 3,
+      metricKey,
+      platform: "instagram" as const,
+      postId: null,
+      publishedAt: DateTime.makeUnsafe("2026-12-20T10:00:00Z"),
+      saves: 0,
+      shares: 0,
+      socialAccountId: SocialAccountId.make("sa_ig_1"),
+      source: "native" as const,
+      syncedAt: DateTime.makeUnsafe("2026-12-20T11:00:00Z"),
+      views: 0,
+      workspaceId: wsId,
+    };
+    const later = { ...synced, syncedAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z") };
+    const healed = { ...later, impressions: null };
+    const quoted = { ...healed, quotes: 1 };
+    const captioned = { ...quoted, caption: "Northstar opens", permalink: null };
+    const redated = { ...captioned, publishedAt: DateTime.makeUnsafe("2026-12-20T10:00:01Z") };
+
+    return analyticsStory(
+      Story.provide(CurrentActor, system("analytics-sync")),
+      Story.given(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(synced)),
+      Story.when(new RecordOrganicPostMetrics(later)),
+      Story.then(PostMetricSnapshot.ref(metricKey)),
+      ...[healed, quoted, captioned, redated].flatMap((next) => [
+        Story.when(new RecordOrganicPostMetrics(next)),
+        Story.then(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(next)),
+      ]),
+      // The history folded into one event still holds every field.
+      Story.compact(PostMetricSnapshot.ref(metricKey), CompactPostMetricSnapshot),
+      Story.then(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(redated)),
+      Story.when(new RecordOrganicPostMetrics(redated)),
+      Story.then(PostMetricSnapshot.ref(metricKey)),
+    );
+  });
 
   it.effect(
     "forgets organic post metrics, compacts and purges history without seq-1 collision on re-record, and enforces system-only authorization",
@@ -3899,10 +3946,34 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: wsId,
           }),
         ),
+        // The same results with another campaign status are news. The same row again is not.
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          targetRef,
+          new PaidCampaignSnapshotRecorded({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: DateTime.makeUnsafe("2026-12-21T12:00:00Z"),
+            workspaceId: wsId,
+          }),
+        ),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspaceAnalytics, wsId, (view) => {
           const rerecorded = view.paidCampaigns[workspacePaidCampaignKey(adAccountId, campaignId)];
           expect(rerecorded?.spendCents).toBe(3200);
+          expect(rerecorded?.campaignStatus).toBe("paused");
           expect(rerecorded?.clicks).toBe(42);
           expect(
             view.paidCampaigns[workspacePaidCampaignKey(keepAccountId, keepCampaignId)]?.spendCents,
@@ -3929,8 +4000,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             currency: "USD",
             defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
             displayName: "Northstar Secret TikTok Account",
             externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
             network: "tiktok",
             vaultRef: "vault:tiktok:ads:1",
             workspaceId: wsId,
@@ -3942,8 +4015,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             currency: "USD",
             defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
             displayName: "Northstar Secret TikTok Account",
             externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
             network: "tiktok",
             vaultRef: "vault:tiktok:ads:1",
             workspaceId: wsId,
@@ -4010,7 +4085,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId }),
-        ...expectBudgetRead(proposalId, "camp_scrub_1", 6000, wsId),
+        ...expectBudgetRead(proposalId, "camp_scrub_1", 6000, wsId, "Northstar spring sale"),
         ...expectAdWebhooks(proposalId, 1),
         // Disconnect the ad account
         Story.when(new DisconnectAdAccount({ adAccountId, workspaceId: wsId })),
@@ -4019,7 +4094,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.view(WorkspaceAds, wsId, (view) => {
           expect(view.accounts[adAccountId]?.status).toBe("disconnected");
           expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(87_650);
-          expect(view.accounts[adAccountId]?.displayName).toBe("Northstar Secret TikTok Account");
+          expect(view.accounts[adAccountId]).toMatchObject({
+            defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
+            displayName: "Northstar Secret TikTok Account",
+            externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
+          });
+          expect(view.proposals[proposalId]?.targetName).toBe("Northstar spring sale");
         }),
         // ScrubDisconnectedAdAccount removes month spend and replaces displayName & externalAccountId
         Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
@@ -4027,6 +4109,8 @@ describe("Ads Change Sheet & Analytics separation", () => {
           expect(view.accounts[adAccountId]?.status).toBe("disconnected");
           expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(0);
           expect(view.accounts[adAccountId]?.displayName).toBe("Disconnected ad account");
+          expect(view.accounts[adAccountId]?.defaultConversionAction).toBeUndefined();
+          expect(view.accounts[adAccountId]?.loginCustomerId).toBeUndefined();
           // Change Sheet stays intact and still points to the ad account
           expect(view.proposals[proposalId]?.adAccountId).toBe(adAccountId);
           expect(view.proposals[proposalId]?.status).toBe("pendingApproval");
@@ -4049,6 +4133,11 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: wsId,
           }),
         ),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.externalAccountId).toBeUndefined();
+          expect(view.proposals[proposalId]?.targetName).toBeUndefined();
+          expect(view.proposals[proposalId]?.targetRef).toBe("camp_scrub_1");
+        }),
         // Second scrub is an idempotent no-op
         Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
         Story.view(WorkspaceAds, wsId, (view) => {

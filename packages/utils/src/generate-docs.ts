@@ -1,13 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { pealMcpExpose } from "@peal/domain";
+import { pealMcpExpose, pealOperationAuthOf } from "@peal/domain";
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { FormatLimits } from "@peal/shared/PostText";
 import { platformRules } from "@peal/shared/PostText";
 import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
-import type { ApiScope } from "@peal/shared/Roles";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
 
@@ -273,7 +272,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "`development` (`production` in Docker)",
       purpose:
-        "Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets and rejects `PEAL_ENABLE_DEV_SEED=true`.",
+        "Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets, rejects `PEAL_ENABLE_DEV_SEED=true`, and takes uploads only when S3 storage is set up.",
       requiredDisplay: "Yes",
       section: "core",
     },
@@ -337,6 +336,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
       purpose:
         "Seeds a local in-memory demo workspace and dev tokens on startup when `DATABASE_URL` is unset. Rejected when `NODE_ENV=production`.",
       requiredDisplay: "No",
+      section: "core",
+    },
+  ],
+  [
+    "PEAL_TRUST_PROXY_HEADER",
+    {
+      defaultDisplay: "`none`",
+      purpose:
+        "The header your reverse proxy puts a visitor's address in: `x-forwarded-for` behind Caddy, Nginx, or Traefik, `cf-connecting-ip` behind Cloudflare. Peal counts sign-in attempts and requests per address. With `none` it uses the address that connects, so behind a proxy all visitors share one limit. Set it only when nobody can reach Peal without going through the proxy.",
+      requiredDisplay: "Behind a proxy",
       section: "core",
     },
   ],
@@ -668,7 +677,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "BYO approved X Ads OAuth 1.0a Consumer Key (active unless `X_ADS_ENABLED=false`; note OAuth 1.0a retires `2027-03-31`).",
+        "BYO approved X Ads OAuth 1.0a Consumer Key (used only with `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -678,7 +687,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; active unless `X_ADS_ENABLED=false`).",
+        "BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; used only with `X_ADS_ENABLED=true`).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -686,9 +695,9 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
   [
     "X_ADS_ENABLED",
     {
-      defaultDisplay: "`true`",
+      defaultDisplay: "`false`",
       purpose:
-        "Feature gate for X Ads REST v12 integration (enabled by default; requires `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET`; set `false` to disable).",
+        "Feature gate for X Ads REST v12 integration (off by default because X retires OAuth 1.0a on `2027-03-31`; set `true` and add `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET` to turn it on).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -814,9 +823,9 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
     "POSTGRES_PASSWORD",
     {
-      defaultDisplay: "`peal` _(replace in prod)_",
+      defaultDisplay: "— _(required)_",
       purpose:
-        "PostgreSQL 18 password for `POSTGRES_USER`; always generate a unique secret in production.",
+        "PostgreSQL 18 password for `POSTGRES_USER`. Compose doesn't start without it. If your database was created before it was required and you never set one, its password is `peal`.",
     },
   ],
   [
@@ -923,6 +932,7 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
 const humanOnlyCommands = [
   "ApproveAdChange",
   "RejectAdChange",
+  "ResolveAdChangeOutcome",
   "RollbackAdChange",
   "ConfigureAdAccountWrites",
   "CancelSubscription",
@@ -1716,79 +1726,42 @@ const buildPlatformLimitsRegion = (platform: SocialPlatform): string => {
 
 type McpToolId = (typeof pealMcpExpose)[number];
 
-/** What each tool does in plain words, with the scope its domain command or view checks. */
-const mcpToolInfo: Readonly<
-  Record<McpToolId, { readonly does: string; readonly scope: ApiScope }>
-> = {
-  CancelPost: {
-    does: "Cancels a post that hasn't been published",
-    scope: "workspace:write",
-  },
-  ConfigureQueueSlots: {
-    does: "Replaces the weekly queue slots",
-    scope: "workspace:write",
-  },
-  CreatePost: { does: "Saves a new draft", scope: "workspace:write" },
-  CreateReviewBatch: {
-    does: "Shares posts with a client for review",
-    scope: "workspace:write",
-  },
-  MarkMediaReady: {
-    does: "Confirms that a file has been uploaded",
-    scope: "workspace:write",
-  },
-  ProposeAdChange: {
-    does: "Proposes an ad change for an owner to approve",
-    scope: "ads:propose",
-  },
-  ReserveMediaUpload: {
-    does: "Registers a file before it's uploaded",
-    scope: "workspace:write",
-  },
-  SchedulePost: {
-    does: "Schedules a post for a set time",
-    scope: "workspace:publish",
-  },
-  SubmitPostForReview: {
-    does: "Sends a draft to an owner or approver",
-    scope: "workspace:write",
-  },
-  UpdatePost: {
-    does: "Changes a post's text, media, or targets",
-    scope: "workspace:write",
-  },
-  "WorkspaceAds.get": {
-    does: "Reads ad accounts, their spending limits, and proposals",
-    scope: "ads:read",
-  },
-  "WorkspaceAnalytics.get": {
-    does: "Reads post and ad results together",
-    scope: "ads:read",
-  },
-  "WorkspaceConnections.get": {
-    does: "Lists connected social accounts",
-    scope: "workspace:read",
-  },
+/** What each tool does in plain words; scopes are read from `PEAL_OPERATION_AUTH`. */
+const mcpToolInfo: Readonly<Record<McpToolId, { readonly does: string }>> = {
+  CancelPost: { does: "Cancels a post that hasn't been published" },
+  ConfigureQueueSlots: { does: "Replaces the weekly queue slots" },
+  CreatePost: { does: "Saves a new draft" },
+  CreateReviewBatch: { does: "Shares posts with a client for review" },
+  MarkMediaReady: { does: "Confirms that a file has been uploaded" },
+  ProposeAdChange: { does: "Proposes an ad change for an owner to approve" },
+  ReserveMediaUpload: { does: "Registers a file before it's uploaded" },
+  SchedulePost: { does: "Schedules a post for a set time" },
+  SubmitPostForReview: { does: "Sends a draft to an owner or approver" },
+  UpdatePost: { does: "Changes a post's text, media, or targets" },
+  "WorkspaceAds.get": { does: "Reads ad accounts, campaigns, and proposals" },
+  "WorkspaceAnalytics.get": { does: "Reads post and ad results together" },
+  "WorkspaceConnections.get": { does: "Lists connected social accounts" },
   "WorkspaceEntitlements.get": {
     does: "Reads the plan's limits and what's been used",
-    scope: "workspace:read",
   },
-  "WorkspaceMembers.get": {
-    does: "Lists teammates and their roles",
-    scope: "workspace:read",
-  },
-  "WorkspaceOrganicAnalytics.get": {
-    does: "Reads post results",
-    scope: "workspace:read",
-  },
-  "WorkspacePosts.get": {
-    does: "Lists posts with their status",
-    scope: "workspace:read",
-  },
+  "WorkspaceMembers.get": { does: "Lists teammates and their roles" },
+  "WorkspaceOrganicAnalytics.get": { does: "Reads post results" },
+  "WorkspacePosts.get": { does: "Lists posts with their status" },
   "WorkspaceReviews.get": {
     does: "Lists review batches and how many posts are decided",
-    scope: "workspace:read",
   },
+};
+
+const mcpToolScopesOf = (tool: McpToolId): string => {
+  const auth = pealOperationAuthOf(`Peal.${tool}`);
+
+  if (auth?.auth !== "api-key-or-oauth") {
+    throw new Error(
+      `MCP tool Peal.${tool} must declare api-key-or-oauth scopes.`
+    );
+  }
+
+  return auth.scopes.map((scope) => `\`${scope}\``).join(", ");
 };
 
 const renderToolSection = (
@@ -1805,7 +1778,7 @@ const renderToolSection = (
         .map((tool) => [
           `\`${mcpToolNameOf(tool)}\``,
           mcpToolInfo[tool].does,
-          `\`${mcpToolInfo[tool].scope}\``,
+          mcpToolScopesOf(tool),
         ])
     ),
   ].join("\n");

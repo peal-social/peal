@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { buildPostgresUrl, PEAL_EU_RESIDENCY } from "./eu-config.ts";
 
-const DAY_SECONDS = 86_400;
+export const DAY_SECONDS = 86_400;
 
 export const BACKUP_RETENTION_DAYS = 5;
 export const BACKUP_LOCK_DAYS = 4;

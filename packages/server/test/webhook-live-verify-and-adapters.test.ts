@@ -9,7 +9,14 @@ import {
   SchedulePost,
   StartPostPublishing,
 } from "@peal/domain";
-import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  MediaAssetId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
 import { MAX_BINARY_UPLOAD_VIDEO_BYTES } from "@peal/shared/PostText";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -440,6 +447,18 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
             });
           }
 
+          const videoId = MediaAssetId.make("med_lv_d19_video");
+          yield* store.saveMediaAsset({
+            byteSize: 2048,
+            contentType: "video/mp4",
+            createdAtIso: "2026-12-20T00:00:00.000Z",
+            fileName: "d19.mp4",
+            mediaAssetId: videoId,
+            objectKey: `workspaces/${wsId}/media/${videoId}/d19.mp4`,
+            publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${videoId}/d19.mp4`,
+            workspaceId: wsId,
+          });
+
           const seedPublishedTarget = (args: {
             readonly externalPostId: string;
             readonly maxAttempts: number;
@@ -457,7 +476,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
               yield* peal.CreatePost(
                 new CreatePost({
                   idempotencyKey: `idem_${args.postId}`,
-                  parts: [{ mediaIds: [], text: "D19 visibility verification test" }],
+                  parts: [{ mediaIds: [videoId], text: "D19 visibility verification test" }],
                   postId: pId,
                   targets: [
                     {

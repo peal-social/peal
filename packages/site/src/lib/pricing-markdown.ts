@@ -30,12 +30,14 @@ export const pricingMarkdown = (siteOrigin: string): string =>
     "",
     "# Peal pricing",
     "",
-    marketingPricingMeta.billingNote,
+    `${marketingPricingMeta.billingNote} Ad accounts don't count toward your social account limit.`,
     "",
     ...marketingPricingCards.map(
       (card) => `- **${card.name}** (${card.priceLabel}): ${card.description}`
     ),
     `- **${enterprisePlan.name}** (${enterprisePlan.priceLabel}): ${enterprisePlan.description}`,
+    "",
+    "Using Peal unmodified as a standalone service or integrating via our Apache-2.0 SDKs requires no commercial license. Modifying or embedding the server inside a proprietary product? Talk to us about a Commercial License at mailto:hello@peal.social?subject=Commercial%20License.",
     "",
     "## Compare the plans",
     "",

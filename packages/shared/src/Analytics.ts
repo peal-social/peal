@@ -1,5 +1,10 @@
 import * as Schema from "effect/Schema";
-import { AttributionWindow, Iso4217Currency } from "./Ads.ts";
+import {
+  adCampaignMetadataFields,
+  adResultFields,
+  AttributionWindow,
+  Iso4217Currency,
+} from "./Ads.ts";
 import {
   AdAccountId,
   AdCampaignId,
@@ -32,6 +37,11 @@ export type AnalyticsGranularity = typeof AnalyticsGranularity.Type;
 /** Canonical organic post metric snapshot using explicit `null` for structurally unavailable metrics. */
 export const OrganicPostMetricSnapshot = Schema.Struct({
   avgWatchTimeMs: NullableNonNegInt,
+  caption: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({
+      description: "Start of the post's text, or its title in Peal. `null` when there is none.",
+    }),
+  ),
   clicks: NullableNonNegInt,
   comments: NullableNonNegInt,
   completionRate: NullableNonNegFinite,
@@ -42,10 +52,22 @@ export const OrganicPostMetricSnapshot = Schema.Struct({
   isFinalized: Schema.Boolean,
   likes: NullableNonNegInt,
   organizationId: WorkspaceId,
+  permalink: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({
+      description: "Address of the post on the network.",
+    }),
+  ),
   platform: SocialPlatform,
   platformPostId: Schema.NonEmptyString,
-  postId: Schema.NullOr(PostId),
+  postId: Schema.NullOr(PostId).annotate({
+    description: "The Peal post this came from, or `null` for a post made outside Peal.",
+  }),
   profileId: Schema.NullOr(ProfileId),
+  publishedAt: Schema.optionalKey(
+    Schema.DateTimeUtcFromString.annotate({
+      description: "When the post went out on the network.",
+    }),
+  ),
   quotes: NullableNonNegInt,
   reach: NullableNonNegInt,
   saves: NullableNonNegInt,
@@ -89,6 +111,8 @@ export type OrganicAccountMetricSnapshot = typeof OrganicAccountMetricSnapshot.T
 
 /** Canonical paid ad daily metric row (strictly separated from organic rows; joined only via `linkedPostId`). */
 export const PaidAdDailyMetric = Schema.Struct({
+  ...adCampaignMetadataFields,
+  ...adResultFields,
   adAccountId: AdAccountId,
   adId: Schema.NullOr(AdId),
   adSetId: Schema.NullOr(AdSetId),

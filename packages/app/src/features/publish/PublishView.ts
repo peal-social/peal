@@ -12,7 +12,6 @@ import {
   pealPlatformIcon,
   pealSelect,
   pealSettingsGroup,
-  pealSettingsGroupItem,
   pealSettingsGroupRow,
   pealTable,
   pealTableRowClass,
@@ -46,6 +45,7 @@ import {
 import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 
 export const PUBLISH_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
+import type { ReviewBatchDetail } from "../../state/ReviewBatchDetail.ts";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
   PostStatus,
@@ -53,6 +53,7 @@ import type {
   SampleMediaAsset,
   SamplePost,
   SampleQueueSlot,
+  SampleReviewBatchDecision,
   SampleReviewBatchSummary,
 } from "../../state/WorkspaceData.ts";
 import type { ComposerViewOptions } from "../composer/ComposerView.ts";
@@ -66,6 +67,19 @@ import { resolveReviewParts } from "../review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../review/PostVersions.ts";
 import { missingReviewMedia, renderPostVersions } from "../review/PostVersions.ts";
 import { formatFirstCommentLines } from "./FirstCommentDisplay.ts";
+import {
+  hasDeliveryNotes,
+  hasDeliveryWarnings,
+  renderClientFeedback,
+  renderDeliveryWarnings,
+  renderFailureReasons,
+} from "./PostDelivery.ts";
+import type { ReviewBatchActions } from "./ReviewBatches.ts";
+import {
+  latestReviewAnswers,
+  openChangeRequest,
+  renderReviewBatchesGroup,
+} from "./ReviewBatches.ts";
 
 export type PublishViewMode = "list" | "calendar" | "queue";
 type CalendarRange = "week" | "month";
@@ -314,6 +328,7 @@ interface PublishViewOptions<M> {
   readonly calendarRange: CalendarRange;
   readonly composer: ComposerViewOptions<M>;
   readonly composerOpen: boolean;
+  readonly expandedReviewBatchId?: string | null;
   readonly onAddQueueSlot?: M;
   readonly onBoostPost: (postId: string) => M;
   readonly onCalendarStep?: (delta: -1 | 0 | 1) => M;
@@ -336,7 +351,6 @@ interface PublishViewOptions<M> {
   readonly onRequestComposerDismiss?: M;
   readonly onRetryFailedPost: (postId: string) => M;
   readonly onReviewPost?: (postId: string, decision: "approved" | "changesRequested") => M;
-  readonly onRevokeReviewBatch?: (reviewBatchId: string) => M;
   /** `periodOffset` counts weeks or months from today; it defaults to the current period. */
   readonly onSelectCalendarRange: (range: CalendarRange, periodOffset?: number) => M;
   readonly onSelectViewMode: (view: PublishViewMode) => M;
@@ -349,6 +363,8 @@ interface PublishViewOptions<M> {
   readonly queueSlotDayDraft?: number;
   readonly queueSlotTimeDraft?: string;
   readonly queueSlots?: readonly SampleQueueSlot[];
+  readonly reviewBatchActions: ReviewBatchActions<M>;
+  readonly reviewBatchDetails?: Readonly<Record<string, ReviewBatchDetail>>;
   readonly reviewBatches?: readonly SampleReviewBatchSummary[];
   /** Files that posts in review use and the media library list left out. */
   readonly reviewMedia?: readonly SampleMediaAsset[];
@@ -578,9 +594,19 @@ const failureReasonOf = (post: SamplePost): string => {
     : reason;
 };
 
-const renderPostFailure = <M>(h: Html.H<M>, actions: PublishRowActions<M>, post: SamplePost) =>
+const renderPostFailure = <M>(
+  h: Html.H<M>,
+  actions: PublishRowActions<M>,
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+) =>
   h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 text-sm").children(
-    h.p.class("text-red-600 dark:text-red-400").children(failureReasonOf(post)),
+    h.div
+      .class("min-w-0 flex-1 basis-60 space-y-2")
+      .children(
+        h.p.class("text-red-600 dark:text-red-400").children(failureReasonOf(post)),
+        renderFailureReasons(h, post, connections),
+      ),
     post.canRetry !== false &&
       pealButton(h, {
         children: ["Retry"],
@@ -623,6 +649,9 @@ const renderPostDecision = <M>(
 
 const EMPTY_CONNECTIONS: readonly SampleConnection[] = [];
 const EMPTY_MEDIA_ASSETS: readonly SampleMediaAsset[] = [];
+const EMPTY_REVIEW_BATCHES: readonly SampleReviewBatchSummary[] = [];
+
+const latestReviewAnswersMemo = memoizeLast(latestReviewAnswers);
 
 /** The server refuses edits to a post that went out, or that may have. */
 const isSentPost = (post: SamplePost): boolean =>
@@ -718,6 +747,7 @@ const renderLazyPostRow = <M>(
   connections: readonly SampleConnection[],
   reviewMedia: readonly SampleMediaAsset[],
   mediaAssets: readonly SampleMediaAsset[],
+  changeRequest: SampleReviewBatchDecision | null,
 ) =>
   h.article.key(post.id).children(
     h.div.class(pealTableRowClass(PUBLISH_GRID_CLASS)).children(
@@ -763,7 +793,11 @@ const renderLazyPostRow = <M>(
         resolvePostReview(post, connections, [...reviewMedia, ...mediaAssets]),
         connections,
       ),
-    post.status === "failed" && renderPostFailure(h, actions, post),
+    post.status === "failed" && renderPostFailure(h, actions, post, connections),
+    hasDeliveryWarnings(post) &&
+      h.div.class("px-4 pb-3").children(renderDeliveryWarnings(h, post, connections)),
+    changeRequest !== null &&
+      h.div.class("px-4 pb-3").children(renderClientFeedback(h, changeRequest)),
   );
 
 const renderLazyPostTable = <M>(
@@ -779,7 +813,9 @@ const renderLazyPostTable = <M>(
   reviewMedia: readonly SampleMediaAsset[],
   mediaAssets: readonly SampleMediaAsset[],
   onLoadMore: M | undefined,
+  reviewBatches: readonly SampleReviewBatchSummary[],
 ) => {
+  const reviewAnswers = latestReviewAnswersMemo(reviewBatches);
   const visible = selectListWindow(sorted, visibleCount, pinnedPostId);
 
   return pealTable(h, {
@@ -792,9 +828,10 @@ const renderLazyPostTable = <M>(
         actions,
         openRowMenuId === `post-${post.id}`,
         timezone,
-        isInReview ? connections : EMPTY_CONNECTIONS,
+        isInReview || hasDeliveryNotes(post) ? connections : EMPTY_CONNECTIONS,
         isInReview ? reviewMedia : EMPTY_MEDIA_ASSETS,
         isInReview ? mediaAssets : EMPTY_MEDIA_ASSETS,
+        openChangeRequest(reviewAnswers, post),
       );
     }),
     columns: [
@@ -1141,75 +1178,19 @@ const renderQueueScheduleGroup = <M>(h: Html.H<M>, options: PublishViewOptions<M
   });
 };
 
-const batchProgressLabel = (batch: SampleReviewBatchSummary): string => {
-  if (batch.status === "revoked") {
-    return "Revoked";
-  }
-
-  return batch.status === "completed"
-    ? "Completed"
-    : `${String(batch.decidedCount)} of ${String(batch.postCount)} decided`;
-};
-
-const renderReviewBatchesGroup = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
-  const batches = options.reviewBatches ?? [];
-  const { onRevokeReviewBatch, onShareReviewBatch } = options;
-
-  if (batches.length === 0) {
-    return onShareReviewBatch === undefined
-      ? null
-      : pealSettingsGroup(h, {
-          children: [
-            pealSettingsGroupItem(h, {
-              children: [
-                pealButton(h, {
-                  children: ["Create link"],
-                  onPress: onShareReviewBatch,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ],
-              description: "Clients approve posts or ask for changes without an account.",
-              key: "review-batches-empty",
-              layout: "inline",
-              title: "Share posts with a client",
-            }),
-          ],
-          key: "review-batches-group",
-          title: "Review links",
-        });
-  }
-
-  return pealSettingsGroup(h, {
-    children: batches.map((batch) =>
-      pealSettingsGroupItem(h, {
-        children: [
-          // A completed batch's link still opens until it expires.
-          batch.status !== "revoked" &&
-            onRevokeReviewBatch !== undefined &&
-            pealButton(h, {
-              ariaLabel: `Revoke ${batch.title}`,
-              children: ["Revoke"],
-              onPress: onRevokeReviewBatch(batch.id),
-              size: "sm",
-              variant: "secondary",
-            }),
-        ],
-        description: `${batchProgressLabel(batch)} · Expires ${batch.expiresAtLabel}`,
-        key: `batch-row-${batch.id}`,
-        layout: "inline",
-        title: batch.title,
-      }),
-    ),
-    key: "review-batches-group",
-    title: "Review links",
-  });
-};
-
 const renderPublishQueueView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) =>
-  h.div
-    .class("flex max-w-3xl flex-col gap-8")
-    .children(renderQueueScheduleGroup(h, options), renderReviewBatchesGroup(h, options));
+  h.div.class("flex max-w-3xl flex-col gap-8").children(
+    renderQueueScheduleGroup(h, options),
+    renderReviewBatchesGroup(h, {
+      actions: options.reviewBatchActions,
+      batches: options.reviewBatches ?? EMPTY_REVIEW_BATCHES,
+      details: options.reviewBatchDetails ?? {},
+      expandedBatchId: options.expandedReviewBatchId ?? null,
+      onShare: options.onShareReviewBatch,
+      posts: options.posts,
+      timezone: options.timezone,
+    }),
+  );
 
 const renderLiveLinks = <M>(h: Html.H<M>, post: SamplePost) => {
   const links = post.liveLinks ?? [];
@@ -1258,6 +1239,8 @@ const renderSentPost = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: S
         ),
       post.status === "failed" &&
         h.p.class("text-sm text-red-600 dark:text-red-400").children(failureReasonOf(post)),
+      renderFailureReasons(h, post, connections),
+      renderDeliveryWarnings(h, post, connections),
       renderLiveLinks(h, post),
       renderPostCardReview(h, post, review),
       renderFirstComment(h, post, connections),
@@ -1737,6 +1720,7 @@ const renderPostList = <M>(
     options.reviewMedia ?? EMPTY_MEDIA_ASSETS,
     options.composer.mediaAssets,
     options.onLoadMore,
+    options.reviewBatches ?? EMPTY_REVIEW_BATCHES,
   );
 };
 

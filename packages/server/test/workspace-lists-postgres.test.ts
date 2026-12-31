@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import { ConnectAdAccount } from "@peal/domain";
+import { AdAccountId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -110,17 +113,31 @@ const connectAdAccount = (
   server: Server,
   { adAccountId, displayName }: { readonly adAccountId: string; readonly displayName: string },
 ) =>
-  server.v1("ConnectAdAccount", {
-    input: {
-      adAccountId,
-      defaultAttributionWindow: "7d_click",
-      displayName,
-      externalAccountId: "act_1",
-      network: "meta",
-      vaultRef: "vault",
-      workspaceId: reviewWorkspaceId,
-    },
-    token: "owner_token",
+  Effect.gen(function* () {
+    const sysHeaders = yield* server.auth.internalSystemHeaders("workspace-lists-postgres-test");
+    const outcome = yield* server.peal
+      .ConnectAdAccount(
+        new ConnectAdAccount({
+          adAccountId: AdAccountId.make(adAccountId),
+          defaultAttributionWindow: "7d_click",
+          displayName,
+          externalAccountId: "act_1",
+          network: "meta",
+          vaultRef: "vault",
+          workspaceId: reviewWorkspaceId,
+        }),
+        { headers: sysHeaders },
+      )
+      .pipe(Effect.result);
+
+    if (Result.isFailure(outcome)) {
+      return {
+        status: outcome.failure._tag === "WorkspaceListFull" ? 409 : 403,
+        text: JSON.stringify({ _tag: outcome.failure._tag }),
+      };
+    }
+
+    return { status: 200, text: "" };
   });
 
 /** The ad accounts that are listed, once `isReady`. */

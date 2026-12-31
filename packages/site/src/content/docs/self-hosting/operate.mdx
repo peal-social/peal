@@ -15,7 +15,7 @@ Run these commands in the folder that contains your `.env` file.
 
 ## Store media
 
-Peal keeps images and videos in S3-compatible storage, such as Cloudflare R2, AWS S3, or MinIO. Create a bucket and add this to `.env`:
+Peal keeps images and videos in S3-compatible storage, such as Cloudflare R2, AWS S3, or MinIO. Until you set it up, you can publish text, and Peal refuses uploads. Create a bucket and add this to `.env`:
 
 ```bash
 S3_BUCKET=peal-media
@@ -25,7 +25,7 @@ S3_ACCESS_KEY_ID=<access-key-id>
 S3_SECRET_ACCESS_KEY=<secret-access-key>
 ```
 
-`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. The access key has to be able to list, read, write, and delete objects in the bucket: Peal removes a file from it when someone deletes the file. Peal's server checks each file at `S3_ENDPOINT` before a post can use it, so that address needs HTTPS and can't be on a private network. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings, with the headers `content-type` and `if-none-match`. The second one stops an uploaded file from being replaced, and your storage has to support it. R2, S3, and recent MinIO versions do.
+`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. The access key has to be able to list, read, write, and delete objects in the bucket, and to list and abort multipart uploads: Peal removes a file from it when someone deletes the file, and unfinished uploads when someone deletes a workspace. Peal's server checks each file at `S3_ENDPOINT` before a post can use it, so that address needs HTTPS and can't be on a private network. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings, with the headers `content-type` and `if-none-match`. The second one stops an uploaded file from being replaced, and your storage has to support it. R2, S3, and recent MinIO versions do.
 
 Restart with `docker compose up -d`.
 
@@ -177,7 +177,7 @@ To run a certain version, add it: `./update.sh 1.2.3`.
 | `/healthz` | `200` when the app is running                                         |
 | `/readyz`  | `200` when the app and the database are ready, `503` when they're not |
 
-Point your uptime monitor at `/readyz`. To see what's happening, run `docker compose logs -f peal`.
+Point your uptime monitor at `/readyz`. To see what's happening, run `docker compose logs -f peal`. Docker keeps the last 125 MB of logs for each container.
 
 Every five minutes, Peal also looks for scheduled posts that should have gone out more than 10 minutes ago. If it finds any, it logs the warning `Scheduled posts are overdue`, with `overdueCount` (how many) and `oldestOverdueMs` (how late the oldest is, in milliseconds). A post that's waiting to be tried again after a failure doesn't count until its next try is late too. If you send telemetry to Axiom, the metric `peal.worker.overdue_posts` has the same count, and 0 means none are late.
 
@@ -187,7 +187,9 @@ If the database restarts while Peal is running, leave Peal alone. It picks up th
 
 - **Sign-up emails don't arrive.** Check `RESEND_API_KEY`, and that Resend has verified the domain in `PEAL_EMAIL_FROM`.
 - **A network says the redirect address is wrong.** `PEAL_API_URL` has to be your public HTTPS address. Restart after you change it.
-- **Uploads fail.** Check the bucket's CORS settings and that `S3_ENDPOINT` is right.
+- **Uploads fail.** If Peal says file storage isn't set up, add the [`S3_` settings](#store-media). Peal doesn't keep files on the server itself, because a restart would lose them. Otherwise, check the bucket's CORS settings and that `S3_ENDPOINT` is right.
+- **People get "Too many requests" when they sign in.** Set [`PEAL_TRUST_PROXY_HEADER`](/docs/self-hosting#put-https-in-front), so that Peal can tell visitors behind your proxy apart.
+- **Compose asks for `POSTGRES_PASSWORD`.** Older versions used the password `peal` when you didn't set one. If your database was created that way, add `POSTGRES_PASSWORD=peal` to `.env`.
 - **Every account needs reconnecting.** `PEAL_ENCRYPTION_KEY` has changed. Put the old one back.
 - **Port 3001 is taken.** Set `PEAL_PORT` to another one.
 

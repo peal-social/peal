@@ -4,6 +4,7 @@ import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
+import type { TrustedProxyHeader } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 
 export interface SessionRecord {
@@ -55,6 +56,8 @@ export interface AuthServiceShape {
     workspaceId: WorkspaceId,
     apiKeyId: ApiKeyId,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** The header that says where a caller without credentials is, for the limits they count under. */
+  readonly trustedProxyHeader: TrustedProxyHeader;
 }
 
 /**

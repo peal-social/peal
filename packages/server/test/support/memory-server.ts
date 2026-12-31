@@ -57,6 +57,7 @@ const AuthWithMemo = Layer.effect(
   Effect.map(AuthService, (inner) => ({
     ...inner,
     resolveHeaders: resolveOncePerTurn(inner.resolveHeaders),
+    trustedProxyHeader: "cf-connecting-ip" as const,
   })),
 ).pipe(Layer.provide(AuthServiceMemory));
 

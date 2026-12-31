@@ -14,7 +14,14 @@ import {
   StartPostPublishing,
   UpdatePost,
 } from "@peal/domain";
-import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  MediaAssetId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
@@ -902,11 +909,23 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
           xAnalyticsOptIn: false,
         });
 
+        const videoId = MediaAssetId.make("med_tear_tt_video");
+        yield* store.saveMediaAsset({
+          byteSize: 2048,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "clip.mp4",
+          mediaAssetId: videoId,
+          objectKey: `workspaces/${WS_ID}/media/${videoId}/clip.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${WS_ID}/media/${videoId}/clip.mp4`,
+          workspaceId: WS_ID,
+        });
+
         // Post 1: Published TikTok post awaiting 5-minute live visibility verification.
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "verify_post_1_key",
-            parts: [{ mediaIds: [], text: "Published TikTok clip #1" }],
+            parts: [{ mediaIds: [videoId], text: "Published TikTok clip #1" }],
             postId: POST_1_ID,
             targets: [{ platform: "tiktok", socialAccountId: SOC_TT_ID, targetId: TGT_1_ID }],
             workspaceId: WS_ID,
@@ -945,7 +964,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "verify_post_2_key",
-            parts: [{ mediaIds: [], text: "Mutable TikTok clip #2" }],
+            parts: [{ mediaIds: [videoId], text: "Mutable TikTok clip #2" }],
             postId: POST_2_ID,
             targets: [{ platform: "tiktok", socialAccountId: SOC_TT_ID, targetId: TGT_2_ID }],
             workspaceId: WS_ID,

@@ -6,7 +6,7 @@ import {
   RecordConnectLinkUse,
   SetByoXAppConfigured,
 } from "@peal/domain";
-import { AdNetwork } from "@peal/shared/Ads";
+import { AdNetwork, DEFAULT_AD_ATTRIBUTION_WINDOW } from "@peal/shared/Ads";
 import {
   AdAccountId,
   ConnectLinkId,
@@ -1383,12 +1383,17 @@ const redirectAfterOAuthConnected = (
     status: 302,
   });
 
-const AD_DEFAULT_ATTRIBUTION_WINDOW = {
-  google: "data_driven",
-  meta: "1d_view_7d_click",
-  tiktok: "7d_click",
-  x: "7d_click",
-} as const satisfies Readonly<Record<AdNetwork, "1d_view_7d_click" | "7d_click" | "data_driven">>;
+const formatAccountChoiceDetail = (
+  candidate: PendingAccountChoice["candidates"][number],
+): string => {
+  if ("handle" in candidate) {
+    return candidate.handle;
+  }
+
+  return candidate.loginCustomerId !== undefined
+    ? `${candidate.externalAccountId} · via ${candidate.managerDisplayName ?? candidate.loginCustomerId}`
+    : candidate.externalAccountId;
+};
 
 const persistOAuthPkceState = (input: {
   readonly codeVerifierOverride?: string;
@@ -1553,6 +1558,7 @@ const exchangeXAdsCallbackToken = (input: {
       expiresAtMs: null,
       ok: true as const,
       refreshToken: null,
+      scopes: AD_OAUTH_DESCRIPTORS.x.scopes,
       tiktokAdvertiserIds: [],
     };
   });
@@ -1699,12 +1705,30 @@ type AdCallbackTokenOutcome =
       readonly expiresAtMs: number | null;
       readonly ok: true;
       readonly refreshToken: string | null;
+      readonly scopes: string;
       readonly tiktokAdvertiserIds: readonly string[];
     }
   | {
       readonly ok: false;
       readonly response: HttpServerResponse.HttpServerResponse;
     };
+
+/** The scopes to store with an ad credential: what was granted, or what Peal asked for if unknown. */
+const resolveAdGrantedScopes = (input: {
+  readonly accessToken: string;
+  readonly network: AdNetwork;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly tokenScope: string | undefined;
+}): Effect.Effect<string> => {
+  const knownScopes = input.tokenScope ?? AD_OAUTH_DESCRIPTORS[input.network].scopes;
+
+  // Meta leaves the granted scopes out of its token answer, and people can untick some of them.
+  return input.network === "meta"
+    ? resolveMetaGrantedPermissions(input.publicHttp, input.accessToken).pipe(
+        Effect.map((granted) => granted ?? knownScopes),
+      )
+    : Effect.succeed(knownScopes);
+};
 
 const exchangeAdCallbackToken = (input: {
   readonly code: string;
@@ -1746,6 +1770,7 @@ const exchangeAdCallbackToken = (input: {
         expiresAtMs: null,
         ok: true as const,
         refreshToken: null,
+        scopes: AD_OAUTH_DESCRIPTORS.tiktok.scopes,
         tiktokAdvertiserIds: exchanged.success.advertiserIds,
       };
     }
@@ -1835,11 +1860,19 @@ const exchangeAdCallbackToken = (input: {
       }
     }
 
+    const scopes = yield* resolveAdGrantedScopes({
+      accessToken,
+      network: input.network,
+      publicHttp: input.publicHttp,
+      tokenScope: parsedToken.scope,
+    });
+
     return {
       accessToken,
       expiresAtMs,
       ok: true as const,
       refreshToken: parsedToken.refreshToken,
+      scopes,
       tiktokAdvertiserIds: [],
     };
   });
@@ -2182,7 +2215,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
     }) =>
       Effect.gen(function* () {
         const nowMs = yield* Clock.currentTimeMillis;
-        const { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds } = grant;
+        const { accessToken, expiresAtMs, refreshToken, scopes, tiktokAdvertiserIds } = grant;
 
         const refusal = yield* findFlowRefusal(store, oauthState);
         if (refusal !== null) {
@@ -2229,11 +2262,15 @@ export const OAuthConnectRoutes = HttpRouter.use(
                   accessToken: Redacted.make(accessToken),
                   ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
                   externalAccountId: profile.externalAccountId,
+                  ...(profile.loginCustomerId !== undefined
+                    ? { loginCustomerId: profile.loginCustomerId }
+                    : {}),
                 },
                 expiresAtMs,
                 network,
                 providerUserId: profile.providerUserId ?? null,
                 refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
+                ...(scopes !== undefined ? { scopes } : {}),
                 workspaceId: oauthState.workspaceId,
               })
               .pipe(
@@ -2261,9 +2298,12 @@ export const OAuthConnectRoutes = HttpRouter.use(
                 new ConnectAdAccount({
                   adAccountId,
                   ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
-                  defaultAttributionWindow: AD_DEFAULT_ATTRIBUTION_WINDOW[network],
+                  defaultAttributionWindow: DEFAULT_AD_ATTRIBUTION_WINDOW[network],
                   displayName: profile.displayName,
                   externalAccountId: profile.externalAccountId,
+                  ...(profile.loginCustomerId !== undefined
+                    ? { loginCustomerId: profile.loginCustomerId }
+                    : {}),
                   network,
                   vaultRef: `vault:${oauthState.workspaceId}:${adAccountId}`,
                   workspaceId: WorkspaceId.make(oauthState.workspaceId),
@@ -2798,7 +2838,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         return HttpServerResponse.jsonUnsafe({
           accounts: pending.candidates.map((candidate) => ({
             connected: isConnected(candidate.externalAccountId),
-            detail: "handle" in candidate ? candidate.handle : candidate.externalAccountId,
+            detail: formatAccountChoiceDetail(candidate),
             displayName: candidate.displayName,
             externalAccountId: candidate.externalAccountId,
           })),
@@ -3325,7 +3365,8 @@ export const OAuthConnectRoutes = HttpRouter.use(
         if (!tokenOutcome.ok) {
           return tokenOutcome.response;
         }
-        const { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds } = tokenOutcome;
+        const { accessToken, expiresAtMs, refreshToken, scopes, tiktokAdvertiserIds } =
+          tokenOutcome;
 
         const profileOutcome = yield* resolveAdCallbackProfiles({
           accessToken,
@@ -3353,7 +3394,13 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
         const candidates = profileOutcome.success;
-        const grant: AdGrant = { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds };
+        const grant: AdGrant = {
+          accessToken,
+          expiresAtMs,
+          refreshToken,
+          scopes,
+          tiktokAdvertiserIds,
+        };
 
         return yield* candidates.length > 1
           ? askWhichAccount(oauthState, { candidates, grant, kind: "ad", provider: network })

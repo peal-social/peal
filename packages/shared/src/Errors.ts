@@ -22,6 +22,7 @@ export const ApiErrorCode = Schema.Literals([
   "RATE_LIMITED",
   "AD_ACCOUNT_WRITE_CAP",
   "MEDIA_TRANSFER_INTERRUPTED",
+  "INTERNAL_ERROR",
   "UPSTREAM_ERROR",
   "UPSTREAM_UNAVAILABLE",
 ]).annotate({
@@ -41,17 +42,38 @@ export const ApiErrorDetail = Schema.Struct({
 });
 export type ApiErrorDetail = typeof ApiErrorDetail.Type;
 
+/** Structured schema validation failure with request location, field path, and accepted literals. */
+export const ApiFieldIssue = Schema.Struct({
+  accepted: Schema.optionalKey(
+    Schema.Array(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])),
+  ),
+  code: Schema.optionalKey(Schema.String),
+  field: Schema.String,
+  location: Schema.Literals(["params", "headers", "query", "payload", "body"]),
+  message: Schema.String,
+}).annotate({
+  description: "Field-level request schema validation issue with optional accepted literal hints.",
+  identifier: "ApiFieldIssue",
+});
+export type ApiFieldIssue = typeof ApiFieldIssue.Type;
+
+/** Shared error object body inside `ApiErrorEnvelope` and REST error responses. */
+export const ApiErrorBody = Schema.Struct({
+  code: ApiErrorCode,
+  details: Schema.optionalKey(Schema.Array(ApiErrorDetail)),
+  fieldIssues: Schema.optionalKey(Schema.Array(ApiFieldIssue)),
+  hint: Schema.optionalKey(Schema.String),
+  message: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  retryAfterSeconds: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  retryable: Schema.Boolean,
+  transient: Schema.optionalKey(Schema.Boolean),
+});
+export type ApiErrorBody = typeof ApiErrorBody.Type;
+
 /** Canonical error envelope returned by all `/v1/*` REST endpoints. */
 export const ApiErrorEnvelope = Schema.Struct({
-  error: Schema.Struct({
-    code: ApiErrorCode,
-    details: Schema.optionalKey(Schema.Array(ApiErrorDetail)),
-    hint: Schema.optionalKey(Schema.String),
-    message: Schema.NonEmptyString,
-    requestId: Schema.optionalKey(Schema.String),
-    retryAfterSeconds: Schema.optionalKey(Schema.NullOr(Schema.Int)),
-    retryable: Schema.Boolean,
-  }),
+  error: ApiErrorBody,
 }).annotate({
   description: "Canonical structured Peal API error response envelope.",
   identifier: "ApiErrorEnvelope",

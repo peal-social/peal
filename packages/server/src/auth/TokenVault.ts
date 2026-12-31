@@ -170,6 +170,8 @@ export interface StoredAdCredential {
   readonly network: AdNetwork;
   readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
+  /** What the network granted. Left out when it never said, and then stored as an empty string. */
+  readonly scopes?: string;
   readonly workspaceId: string;
 }
 
@@ -318,6 +320,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           network: row.platform,
           providerUserId: row.providerUserId ?? null,
           refreshToken,
+          scopes: row.scopes,
           workspaceId: row.workspaceId,
         } satisfies StoredAdCredential;
       });
@@ -352,7 +355,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             loginCustomerId: input.credentials.loginCustomerId ?? null,
             platform: input.network,
             providerUserId: input.providerUserId ?? null,
-            scopes: "ads_management",
+            scopes: input.scopes ?? "",
             serviceUrl: null,
             workspaceId: input.workspaceId,
             xAnalyticsOptIn: false,

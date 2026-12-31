@@ -4,17 +4,18 @@ seoTitle: "Google Ads reporting, budgets, and negative keywords"
 description: Read Google Ads campaign results, change budgets, and add negative keywords with approval.
 sources:
   - packages/server/src/adapters/ads/GoogleAdsAdapter.ts
+  - packages/server/src/http/oauth/profiles.ts
 ---
 
-Connect Google Ads from **Ads > Accounts** with a Google account that can access it.
+Connect Google Ads from **Ads > Accounts** with a Google account that can access it. If you sign in with a Google Ads manager account (MCC), Peal lists its enabled and suspended client accounts up to two levels deep and keeps the manager link for every read, change, and rollback.
 
 ## What Peal reads
 
-Spend, impressions, clicks, and conversions for each campaign, in the ad account's own currency. Each row names the conversion action it counts, such as "Purchase" or "Sign-up", so you know what a conversion means there.
+Spend, impressions, clicks, campaign status, daily budget, and conversions for each campaign, in the ad account's own currency. By default Peal counts all primary conversions using Google Ads' own attribution setting.
 
 ## What you can change
 
-Each of these goes through a [Change Sheet](/docs/guides/ads#propose-a-change) that an owner approves:
+Each of these goes through a [Change Sheet](/docs/guides/ads#propose-a-change) that an owner approves. You can target a campaign by its numeric campaign ID or full `customers/<customer-id>/campaigns/<campaign-id>` resource name, and Peal verifies both changes and rollbacks directly against Google Ads:
 
 - change a budget
 - pause or resume a campaign

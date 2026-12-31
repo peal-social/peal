@@ -1,11 +1,20 @@
-import { AdChangeKind, AdChangeStatus, AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
+import {
+  AdChangeKind,
+  AdChangeStatus,
+  AdNetwork,
+  Iso4217Currency,
+  MetaBoostSpec,
+} from "@peal/shared/Ads";
 import {
   AnalyticsDeltaPage,
+  AnalyticsScope,
   OrganicAccountMetricSnapshot,
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
-import { ApiErrorCode } from "@peal/shared/Errors";
+import { AnalyticsTimeSeries } from "@peal/shared/AnalyticsTimeSeries";
+import { CalendarDay } from "@peal/shared/CalendarDay";
+import { ApiErrorBody } from "@peal/shared/Errors";
 import {
   CredentialsMode,
   MediaType,
@@ -39,12 +48,7 @@ const maxMultipartUploadParts = 1000;
 
 // --- Canonical REST Error Responses ---
 
-const ApiErrorBody = Schema.Struct({
-  code: ApiErrorCode,
-  hint: Schema.optionalKey(Schema.String),
-  message: Schema.NonEmptyString,
-  retryable: Schema.Boolean,
-});
+export { ApiErrorBody };
 
 export class ApiBadRequestError extends Schema.TaggedError<
   ApiBadRequestError,
@@ -71,6 +75,11 @@ export class ApiConflictError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ApiConflictError", { error: ApiErrorBody }, { httpApiStatus: 409 }) {}
 
+export class ApiInternalServerError extends Schema.TaggedError<
+  ApiInternalServerError,
+  { readonly brand: unique symbol }
+>()("ApiInternalServerError", { error: ApiErrorBody }, { httpApiStatus: 500 }) {}
+
 export class ApiServiceUnavailableError extends Schema.TaggedError<
   ApiServiceUnavailableError,
   { readonly brand: unique symbol }
@@ -90,8 +99,11 @@ const CommonApiErrors = [
 export const SocialPlatformCapability = Schema.Struct({
   analyticsOptInDefault: Schema.optionalKey(Schema.Boolean),
   apiVersion: Schema.NonEmptyString,
+  configured: Schema.Boolean,
   credentialsModesSupported: Schema.Array(CredentialsMode),
+  draftInboxAllowsApiPublish: Schema.optionalKey(Schema.Boolean),
   flagState: PlatformCapabilityState,
+  reason: Schema.optionalKey(Schema.String),
   requiresHumanApprovalOnApiPublish: Schema.optionalKey(Schema.Boolean),
 }).annotate({
   description: "Live capability status, API version, and credential modes for a social platform.",
@@ -101,6 +113,7 @@ export type SocialPlatformCapability = typeof SocialPlatformCapability.Type;
 
 export const AdNetworkCapability = Schema.Struct({
   apiVersion: Schema.NonEmptyString,
+  configured: Schema.Boolean,
   developerTokenRequired: Schema.optionalKey(Schema.Boolean),
   flagState: PlatformCapabilityState,
   nativeDryRun: Schema.Boolean,
@@ -394,6 +407,7 @@ export const ValidatePostPayload = Schema.Struct({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostParts)),
   targets: Schema.Array(
     Schema.Struct({
+      firstComment: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxPostTextLength))),
       options: Schema.optionalKey(TargetOptionsSchema),
       platform: SocialPlatform,
       targetId: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
@@ -495,6 +509,12 @@ export const PaidAdsAnalyticsResponse = Schema.Struct({
   identifier: "PaidAdsAnalyticsResponse",
 });
 
+export const TimeSeriesOrigin = Schema.Literals(["all", "peal", "native"]).annotate({
+  description:
+    "Which posts to count: those that went out through Peal, those made elsewhere, or both.",
+  identifier: "TimeSeriesOrigin",
+});
+
 export const UsageSummaryDto = Schema.Struct({
   accountsConnected: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   dlqCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -594,6 +614,7 @@ export type AdAccountSafetyDto = typeof AdAccountSafetyDto.Type;
 
 export const ProposeChangeSheetPayload = Schema.Struct({
   adAccountId: Schema.NonEmptyString,
+  boostSpec: Schema.optionalKey(MetaBoostSpec),
   currency: Iso4217Currency,
   currentDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -623,9 +644,17 @@ export const AdChangeSheetDto = Schema.Struct({
   /** Read from the ad network. `null` until Peal has read it or when there is no daily budget. */
   currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   currentValue: Schema.String,
+  failureReason: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({
+      description: "Why the change failed, or why its outcome is unknown.",
+    }),
+  ),
   field: Schema.NonEmptyString,
   id: Schema.NonEmptyString,
   kind: AdChangeKind,
+  lastRollbackError: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "Why the last rollback failed." }),
+  ),
   learningPhaseWarning: Schema.Boolean,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,
@@ -806,9 +835,11 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         connectionId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         platform: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: [OrganicPostsAnalyticsReadyResponse, AnalyticsBackfillPendingResponse],
     }),
@@ -819,9 +850,11 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         connectionId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         platform: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: OrganicAccountsAnalyticsResponse,
     }),
@@ -832,11 +865,27 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         adAccountId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         network: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: PaidAdsAnalyticsResponse,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("getAnalyticsTimeSeries", "/analytics/timeseries", {
+      error: CommonApiErrors,
+      query: {
+        adAccountId: Schema.optional(Schema.String),
+        from: CalendarDay,
+        origin: Schema.optional(TimeSeriesOrigin),
+        platform: Schema.optional(Schema.String),
+        scope: AnalyticsScope,
+        to: CalendarDay,
+      },
+      success: Schema.Struct({ data: AnalyticsTimeSeries }),
     }),
   )
   .add(

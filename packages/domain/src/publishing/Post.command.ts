@@ -10,7 +10,12 @@ import {
 } from "@peal/shared/PostText";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
-import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/WebhookEvents";
+import {
+  FinishedWebhookTarget,
+  LiveVerificationState,
+  maxTargetWarningLength,
+  maxTargetWarnings,
+} from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
@@ -136,6 +141,32 @@ export class PostNotEditable extends Domain.Rejection("PostNotEditable") {}
 export class PostCannotSchedule extends Domain.Rejection("PostCannotSchedule") {}
 export class TargetNotFound extends Domain.Rejection("TargetNotFound") {}
 
+/** Target is not in a failed state that permits single-target retry. */
+export class TargetNotRetryable extends Domain.Rejection(
+  "TargetNotRetryable",
+  { currentStatus: TargetOutcomeStatus, targetId: PostTargetId },
+  { httpApiStatus: 409 },
+) {}
+
+export const PostValidationIssue = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+  partIndex: Schema.Int,
+  platform: SocialPlatform,
+  targetId: PostTargetId,
+});
+export type PostValidationIssue = typeof PostValidationIssue.Type;
+
+/** One or more targets failed pre-flight platform text, media, or follow-up validation. */
+export class PostValidationFailed extends Domain.Rejection(
+  "PostValidationFailed",
+  {
+    issues: Schema.Array(PostValidationIssue),
+    reason: Schema.String,
+  },
+  { httpApiStatus: 422 },
+) {}
+
 /** The post changed after the caller read the content it is approving. */
 export class PostContentChanged extends Domain.Rejection(
   "PostContentChanged",
@@ -204,6 +235,13 @@ export class PostPublishingStarted extends Domain.Event("PostPublishingStarted",
   workspaceId: WorkspaceId,
 }) {}
 
+export class TargetRetried extends Domain.Event("TargetRetried", {
+  postId: PostId,
+  round: Schema.Int,
+  targetId: PostTargetId,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class TargetOutcomeRecorded extends Domain.Event("TargetOutcomeRecorded", {
   failureReason: Schema.NullOr(Schema.String),
   liveVerification: LiveVerificationState,
@@ -217,6 +255,7 @@ export class TargetOutcomeRecorded extends Domain.Event("TargetOutcomeRecorded",
   socialAccountId: Schema.optionalKey(SocialAccountId),
   status: TargetOutcomeStatus,
   targetId: PostTargetId,
+  warnings: Schema.optionalKey(Schema.Array(Schema.String)),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -322,7 +361,25 @@ export class SchedulePost extends Domain.Command("SchedulePost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule, PostContentChanged],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    PostNotFound,
+    PostCannotSchedule,
+    PostContentChanged,
+    PostValidationFailed,
+  ],
+}) {}
+
+export class RetryTarget extends Domain.Command("RetryTarget", {
+  events: [TargetRetried],
+  input: {
+    postId: PostId,
+    targetId: PostTargetId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, TargetNotFound, TargetNotRetryable],
 }) {}
 
 export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
@@ -345,6 +402,10 @@ export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
 /** Some posts live on servers anyone can run, and every outcome stays in the post's history. */
 const PlatformPostRefInput = Schema.String.check(Schema.isMaxLength(maxPlatformPostIdLength));
 
+const TargetWarningsInput = Schema.Array(
+  Schema.NonEmptyString.check(Schema.isMaxLength(maxTargetWarningLength)),
+).check(Schema.isMaxLength(maxTargetWarnings));
+
 export class RecordTargetOutcome extends Domain.Command("RecordTargetOutcome", {
   events: [TargetOutcomeRecorded],
   input: {
@@ -355,6 +416,7 @@ export class RecordTargetOutcome extends Domain.Command("RecordTargetOutcome", {
     postId: PostId,
     status: TargetOutcomeStatus,
     targetId: PostTargetId,
+    warnings: Schema.optionalKey(TargetWarningsInput),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

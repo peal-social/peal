@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ConnectAdAccount, PealApi } from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -180,6 +181,7 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
               list: [
                 {
                   budget: currentBudget,
+                  budget_mode: "BUDGET_MODE_DAY",
                   campaign_id: "tt_cmp_1",
                   operation_status: "DISABLE",
                 },
@@ -299,12 +301,14 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
     const { dispose, handler, runtime, runtimeWithAuth, workspaceId } =
       await Effect.runPromise(makeAdsApiHarness());
     try {
-      // Connect ad_eur_1 via HTTP on the shared handler runtime so background policies stay attached
-      const connectRes = await handler(
-        new Request("http://peal.test/v1/ConnectAdAccount", {
-          body: JSON.stringify({
-            input: {
-              adAccountId: "ad_eur_1",
+      // Connect ad_eur_1 via in-process domain command (OAuth callback path) on the shared runtime
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const peal = yield* PealApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_eur_1"),
               currency: "EUR",
               defaultAttributionWindow: "1d_view_7d_click",
               displayName: "EU Ads",
@@ -312,16 +316,11 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
               network: "tiktok",
               vaultRef: `vault:${workspaceId}:ad_eur_1`,
               workspaceId,
-            },
-          }),
-          headers: {
-            authorization: "Bearer sess_owner_ads",
-            "content-type": "application/json",
-          },
-          method: "POST",
-        }),
+            }),
+            { headers: yield* auth.internalSystemHeaders("ads-safety-test") },
+          );
+        }).pipe(Effect.provide(runtimeWithAuth)),
       );
-      expect(connectRes.status).toBe(200);
       await Effect.runPromise(
         syncIdleAdAccount(workspaceId, AdAccountId.make("ad_eur_1")).pipe(
           Effect.provide(runtimeWithAuth),

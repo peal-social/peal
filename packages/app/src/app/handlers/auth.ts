@@ -15,7 +15,9 @@ import {
   saveDefaultWorkspaceSlug,
   saveOnboardingRole,
   savePersistedSessionScope,
+  savePlanIntent,
 } from "../../persistence/AppPersistence.ts";
+import type { AppRoute } from "../../routes.ts";
 import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceSnapshot } from "../../state/WorkspaceData.ts";
@@ -52,6 +54,13 @@ import {
   selectBootWorkspace,
   workspaceAddressOfRoute,
 } from "../AppHelpers.ts";
+import type { PaidPlan } from "../PlanIntent.ts";
+import {
+  paidPlanOfRoute,
+  planSearchOf,
+  rememberPlanIntent,
+  takePlanIntent,
+} from "../PlanIntent.ts";
 import { consentQueryOf } from "./oauthGrants.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
@@ -204,17 +213,17 @@ const clearSessionPersistenceForAccount = (accountId: string | undefined): void 
   }
 
   clearPersistedSessionScope();
+  savePlanIntent(null);
 };
 
-const resolveAuthRouteSearchParams = (route: AppUpdate<"EmailAuthCompleted">["model"]["route"]) => {
-  if (route._tag === "Signup") {
-    return { planParam: route.search.plan, redirectTarget: route.search.redirect };
-  }
-  if (route._tag === "Login") {
-    return { planParam: undefined, redirectTarget: route.search.redirect };
-  }
+const redirectTargetOf = (route: AppRoute): string | undefined =>
+  route._tag === "Signup" || route._tag === "Login" ? route.search.redirect : undefined;
 
-  return { planParam: undefined, redirectTarget: undefined };
+/** The first page of someone who has a workspace. Those who came for a plan find it in Billing. */
+const signedInPageOf = (workspaceAddress: string, plan: PaidPlan | null) => {
+  const page = plan === null ? AppNavigation.WorkspaceIndex : AppNavigation.SettingsBilling;
+
+  return page.replace({ params: { workspace: workspaceAddress } }).pipe(Command.asNoop);
 };
 
 const analyticsConsentSwitchPatch = (previousUserId: string | undefined, nextUserId: string) => {
@@ -286,7 +295,7 @@ const completeEmailAuthWithoutWorkspace = (
     readonly googleEnabled: boolean;
     readonly nextAvatar: string;
     readonly oauthProviders: AppMsg<"EmailAuthCompleted">["oauthProviders"];
-    readonly planParam: string | undefined;
+    readonly plan: PaidPlan | null;
     readonly redirectTarget: string | undefined;
     readonly resolvedEmail: string;
     readonly resolvedName: string;
@@ -345,9 +354,9 @@ const completeEmailAuthWithoutWorkspace = (
   }
 
   return evolvedNoWs.run(
-    AppNavigation.OnboardingWelcome.replace({
-      search: input.planParam !== undefined ? { plan: input.planParam } : {},
-    }).pipe(Command.asNoop),
+    AppNavigation.OnboardingWelcome.replace({ search: planSearchOf(input.plan) }).pipe(
+      Command.asNoop,
+    ),
   );
 };
 
@@ -643,10 +652,7 @@ export const authHandlers = {
 
     identifyAppUser(userId);
 
-    const redirectTarget =
-      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
-        ? $.model.route.search.redirect
-        : undefined;
+    const redirectTarget = redirectTargetOf($.model.route);
 
     if (
       ($.model.route._tag === "Login" || $.model.route._tag === "Signup") &&
@@ -682,6 +688,8 @@ export const authHandlers = {
     );
     const googleConnected = linkedSet.has("google");
     const githubConnected = linkedSet.has("github");
+
+    const plan = takePlanIntent($.model.route);
 
     if (matchedWorkspace === undefined) {
       savePersistedSessionScope(userId, "");
@@ -723,19 +731,20 @@ export const authHandlers = {
         return state;
       }
 
+      const isWelcomedWithPlan =
+        $.model.route._tag === "OnboardingWelcome" && plan === paidPlanOfRoute($.model.route);
+
       if (
-        $.model.route._tag !== "OnboardingWelcome" &&
+        !isWelcomedWithPlan &&
         $.model.route._tag !== "Invite" &&
         $.model.route._tag !== "OAuthConsent" &&
         $.model.route._tag !== "Review" &&
         $.model.route._tag !== "Connect"
       ) {
-        const planParam = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
-
         return state.run(
-          AppNavigation.OnboardingWelcome.replace({
-            search: planParam !== undefined ? { plan: planParam } : {},
-          }).pipe(Command.asNoop),
+          AppNavigation.OnboardingWelcome.replace({ search: planSearchOf(plan) }).pipe(
+            Command.asNoop,
+          ),
         );
       }
 
@@ -838,13 +847,10 @@ export const authHandlers = {
       $.model.route._tag === "Index" ||
       $.model.route._tag === "WorkspaceIndex" ||
       $.model.route._tag === "Login" ||
-      $.model.route._tag === "Signup"
+      $.model.route._tag === "Signup" ||
+      plan !== null
     ) {
-      commands.push(
-        AppNavigation.WorkspaceIndex.replace({
-          params: { workspace: workspaceAddressOf(hydratedSnapshot, matchedWorkspace) },
-        }).pipe(Command.asNoop),
-      );
+      commands.push(signedInPageOf(workspaceAddressOf(hydratedSnapshot, matchedWorkspace), plan));
     }
 
     if (hydration !== undefined) {
@@ -1086,7 +1092,8 @@ export const authHandlers = {
       identifyAppUser(resolvedUserId);
     }
 
-    const { planParam, redirectTarget } = resolveAuthRouteSearchParams($.model.route);
+    const plan = takePlanIntent($.model.route);
+    const redirectTarget = redirectTargetOf($.model.route);
 
     if (firstWs === undefined) {
       return completeEmailAuthWithoutWorkspace($, {
@@ -1096,7 +1103,7 @@ export const authHandlers = {
         googleEnabled,
         nextAvatar,
         oauthProviders,
-        planParam,
+        plan,
         redirectTarget,
         resolvedEmail,
         resolvedName,
@@ -1170,9 +1177,7 @@ export const authHandlers = {
       return evolvedSignedIn;
     }
 
-    const navCmd = AppNavigation.WorkspaceIndex.replace({
-      params: { workspace: workspaceAddressOf(hydratedSnapshot, firstWs) },
-    }).pipe(Command.asNoop);
+    const navCmd = signedInPageOf(workspaceAddressOf(hydratedSnapshot, firstWs), plan);
     if (shouldHydrateFirst) {
       return evolvedSignedIn.run(
         navCmd,
@@ -1220,7 +1225,9 @@ export const authHandlers = {
       $.model.route._tag === "Login" || $.model.route._tag === "Signup"
         ? $.model.route.search.redirect
         : undefined;
-    const plan = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
+    const plan = paidPlanOfRoute($.model.route) ?? takePlanIntent($.model.route);
+    // The sign-in page has no place for the plan, so this tab keeps it for after the sign-in.
+    savePlanIntent(mode === "login" ? plan : null);
 
     return $.evolve({
       authError: null,
@@ -1232,7 +1239,7 @@ export const authHandlers = {
       (mode === "signup"
         ? AppNavigation.Signup.push({
             search: {
-              ...(plan !== undefined ? { plan } : {}),
+              ...planSearchOf(plan),
               ...(redirect !== undefined ? { redirect } : {}),
             },
           })
@@ -1757,6 +1764,8 @@ export const authHandlers = {
       });
     }
 
+    rememberPlanIntent($.model.route);
+
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       SubmitEmailAuthCommand.make({
         email: $.model.authEmail.trim(),
@@ -1766,6 +1775,7 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
+        ...planSearchOf(paidPlanOfRoute($.model.route)),
         ...(mode === "signup" && $.model.serverBillingEnabled === true && $.model.authTermsAccepted
           ? { termsAcceptedVersion: CURRENT_TERMS_VERSION }
           : {}),
@@ -1799,6 +1809,8 @@ export const authHandlers = {
     if ($.model.authSubmitting) {
       return $.model;
     }
+
+    rememberPlanIntent($.model.route);
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       SubmitSamlSsoCommand.make({

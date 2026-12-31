@@ -13,9 +13,9 @@ import {
   ReviewCommentInput,
   ReviewerNameInput,
 } from "../publishing/Post.command.ts";
-import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { requireHumanWorkspaceAccess, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
-import { Forbidden } from "../shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import {
   IssuedShareLink,
@@ -107,7 +107,8 @@ export class CreateReviewBatch extends Domain.Command("CreateReviewBatch", {
     reviewBatchId: ReviewBatchId,
     reviewUrl: Schema.optionalKey(
       Schema.String.annotate({
-        description: "The private link to send to the reviewer. Shown only in this reply.",
+        description:
+          "The private link to send to the reviewer. Owners and editors with workspace:write can also fetch it again while the link is active.",
       }),
     ),
   },
@@ -127,6 +128,7 @@ export class RecordReviewDecision extends Domain.Command("RecordReviewDecision",
   middleware: [Session],
   rejects: [
     Forbidden,
+    HumanSessionRequired,
     ReviewBatchNotFound,
     ReviewBatchClosed,
     ReviewBatchExpired,
@@ -211,6 +213,7 @@ export const putReviewDecision = (
 export const ReviewBatchState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Active", {
+    createdAt: Schema.optionalKey(Schema.DateTimeUtc),
     decisions: Schema.Record(Schema.String, ReviewAuditEntry),
     expiresAt: Schema.DateTimeUtc,
     postIds: Schema.Array(PostId),
@@ -232,7 +235,10 @@ export const requireReviewAccess = (
     const actor = yield* CurrentActor;
 
     if (actor._tag !== "Visitor") {
-      yield* requireWorkspaceAccess(batch.workspaceId, "posts:review");
+      yield* requireHumanWorkspaceAccess(batch.workspaceId, {
+        action: "record a review decision",
+        capability: "posts:review",
+      });
     } else if (
       !matchesReviewToken(batch.tokenDigest, {
         commandTokenDigest: command.tokenDigest,
@@ -294,8 +300,9 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   },
   events: [ReviewDecisionRecorded],
   evolve: {
-    ReviewBatchCreated: (_, event) => ({
+    ReviewBatchCreated: (_, event, { at }) => ({
       _tag: "Active" as const,
+      createdAt: at,
       decisions: {},
       expiresAt: event.expiresAt,
       postIds: event.postIds,

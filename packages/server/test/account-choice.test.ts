@@ -292,22 +292,36 @@ describe("a sign-in that reaches several accounts", () => {
   const adNetworks = [
     {
       config: metaConfig,
+      grantedScopes: "ads_read,ads_management",
       network: "meta",
-      onOutbound: (request: HttpClientRequest.HttpClientRequest) =>
-        new URL(request.url).pathname.endsWith("/me/adaccounts")
+      onOutbound: (request: HttpClientRequest.HttpClientRequest) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.endsWith("/me/adaccounts")) {
+          return jsonReply({
+            data: [
+              { account_id: "11", currency: "USD", id: "act_11", name: "Northstar" },
+              { account_id: "22", currency: "EUR", id: "act_22", name: "Southstar" },
+            ],
+          });
+        }
+
+        return pathname.endsWith("/me/permissions")
           ? jsonReply({
               data: [
-                { account_id: "11", currency: "USD", id: "act_11", name: "Northstar" },
-                { account_id: "22", currency: "EUR", id: "act_22", name: "Southstar" },
+                { permission: "ads_read", status: "granted" },
+                { permission: "ads_management", status: "granted" },
+                { permission: "pages_manage_ads", status: "declined" },
               ],
             })
-          : jsonReply({ access_token: "ads_token", id: "meta_user" }),
+          : jsonReply({ access_token: "ads_token", id: "meta_user" });
+      },
     },
     {
       config: {
         googleAdsClientId: Option.some("google_ads"),
         googleAdsClientSecret: Option.some(Redacted.make("google_ads_secret")),
       },
+      grantedScopes: "openid https://www.googleapis.com/auth/adwords",
       network: "google",
       onOutbound: (request: HttpClientRequest.HttpClientRequest) => {
         const { pathname } = new URL(request.url);
@@ -325,49 +339,59 @@ describe("a sign-in that reaches several accounts", () => {
                 },
               ],
             })
-          : jsonReply({ access_token: "ads_token", refresh_token: "ads_refresh" });
+          : jsonReply({
+              access_token: "ads_token",
+              refresh_token: "ads_refresh",
+              scope: "openid https://www.googleapis.com/auth/adwords",
+            });
       },
     },
   ] as const;
 
-  for (const { config, network, onOutbound } of adNetworks) {
-    it.live(`connects the ${network} ad account that was picked, in its own currency`, () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const workspaceId = WorkspaceId.make(`ws_choice_ads_${network}`);
-          const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
-            config,
-            onOutbound,
-          });
-
-          yield* Effect.gen(function* () {
-            const vault = yield* TokenVault;
-            const { ownerHeaders } = yield* seedConnectionWorkspace({
-              prefix: `choiceads${network}`,
-              workspaceId,
-            });
-            yield* runtime.control.drain;
-            const { cookie } = yield* signInWithSeveralAccounts(req, {
-              ownerHeaders,
-              path: `ads/${network}`,
-              workspaceId,
+  for (const { config, grantedScopes, network, onOutbound } of adNetworks) {
+    it.live(
+      `connects the ${network} ad account that was picked, with its currency and what was granted`,
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const workspaceId = WorkspaceId.make(`ws_choice_ads_${network}`);
+            const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+              config,
+              onOutbound,
             });
 
-            const listed = yield* listAccounts(req, cookie);
-            expect(listed.accounts.map((account) => account.displayName)).toEqual([
-              "Northstar",
-              "Southstar",
-            ]);
+            yield* Effect.gen(function* () {
+              const vault = yield* TokenVault;
+              const { ownerHeaders } = yield* seedConnectionWorkspace({
+                prefix: `choiceads${network}`,
+                workspaceId,
+              });
+              yield* runtime.control.drain;
+              const { cookie } = yield* signInWithSeveralAccounts(req, {
+                ownerHeaders,
+                path: `ads/${network}`,
+                workspaceId,
+              });
 
-            const chosen = yield* choose(req, { accountId: "22", cookie }).pipe(
-              Effect.flatMap(readJson(ChosenResponse)),
-            );
-            const accountId = new URL(chosen.redirectUrl).searchParams.get("accountId") ?? "";
-            const stored = yield* vault.getAdCredential(accountId, { network, workspaceId });
-            expect(stored.credentials).toMatchObject({ currency: "EUR", externalAccountId: "22" });
-          }).pipe(Effect.provide(sharedLayer));
-        }),
-      ),
+              const listed = yield* listAccounts(req, cookie);
+              expect(listed.accounts.map((account) => account.displayName)).toEqual([
+                "Northstar",
+                "Southstar",
+              ]);
+
+              const chosen = yield* choose(req, { accountId: "22", cookie }).pipe(
+                Effect.flatMap(readJson(ChosenResponse)),
+              );
+              const accountId = new URL(chosen.redirectUrl).searchParams.get("accountId") ?? "";
+              const stored = yield* vault.getAdCredential(accountId, { network, workspaceId });
+              expect(stored.credentials).toMatchObject({
+                currency: "EUR",
+                externalAccountId: "22",
+              });
+              expect(stored.scopes).toBe(grantedScopes);
+            }).pipe(Effect.provide(sharedLayer));
+          }),
+        ),
     );
   }
 });

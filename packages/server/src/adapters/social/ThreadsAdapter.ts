@@ -19,6 +19,7 @@ import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./
 import {
   SocialAdapterError,
   pollUntilReady,
+  readInsightRows,
   requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
@@ -83,7 +84,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       credentialsLayer,
       httpClient,
       listUserThreads({
-        fields: ["id", "permalink", "shortcode", "timestamp"],
+        fields: ["id", "permalink", "shortcode", "text", "timestamp"],
         limit,
         threads_user_id: credentials.externalAccountId,
       }),
@@ -100,15 +101,19 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       (post) =>
         Effect.gen(function* () {
           const id = post.id ?? "";
-          const insights = yield* getMediaInsights({
-            metric: ["views", "likes", "replies", "reposts", "quotes", "shares"],
-            threads_media_id: id,
-          }).pipe(
-            Effect.provide(credentialsLayer),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.orElseSucceed(() => ({ data: [] })),
-          );
-          const rows = insights.data ?? [];
+          const { failedMetricFields, rows } = yield* readInsightRows({
+            credentials: credentialsLayer,
+            httpClient,
+            metricFields: ["views", "likes", "comments", "quotes", "shares"],
+            platform: "threads",
+            request: Effect.map(
+              getMediaInsights({
+                metric: ["views", "likes", "replies", "reposts", "quotes", "shares"],
+                threads_media_id: id,
+              }),
+              ({ data }) => data ?? [],
+            ),
+          });
           const pick = (name: string): number | null => {
             const value = rows.find((metric) => metric.name === name)?.values?.[0]?.value;
 
@@ -116,22 +121,22 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           };
 
           const reposts = pick("reposts");
-          const quotes = pick("quotes");
           const shares = pick("shares");
           const totalShares =
-            reposts !== null || quotes !== null || shares !== null
-              ? (reposts ?? 0) + (quotes ?? 0) + (shares ?? 0)
-              : null;
+            reposts !== null || shares !== null ? (reposts ?? 0) + (shares ?? 0) : null;
 
           return {
+            caption: post.text ?? null,
             clicks: null,
             comments: pick("replies"),
             externalPostId: id,
+            failedMetricFields,
             impressions: null,
             likes: pick("likes"),
             permalink: resolveThreadsPermalink({ handleSlug, mediaId: id, meta: post }),
             platform: "threads" as const,
             publishedAtIso: post.timestamp ?? fallbackPublishedAtIso,
+            quotes: pick("quotes"),
             reach: null,
             saves: null,
             shares: totalShares,

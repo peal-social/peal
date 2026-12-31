@@ -186,6 +186,9 @@ const publishToSlowServer = (input: PublishPostInput) =>
       if (hostname === "media.example") {
         return { body: "xxxx", headers: { "content-type": "video/mp4" }, status: 200 };
       }
+      if (pathname.endsWith("getServiceAuth")) {
+        return Effect.sleep("14 seconds").pipe(Effect.as(jsonReply({ token: "svc_jwt_slow" })));
+      }
       if (pathname.endsWith("uploadVideo")) {
         const job = { did: DID, jobId: "job_1", state: "JOB_STATE_RUNNING" };
 

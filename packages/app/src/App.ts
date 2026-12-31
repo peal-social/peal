@@ -12,6 +12,7 @@ import {
   mcpEndpointForRuntime,
   setActiveBackendWorkspaceId,
 } from "./api/PealBackendClient.ts";
+import { analyticsTrendSubscription } from "./app/AnalyticsTrendLoader.ts";
 import { LoadPublicConnectCommand } from "./app/AppCommands.ts";
 import {
   activeWorkspaceOf,
@@ -40,6 +41,7 @@ import {
   privacyHandlers,
 } from "./app/handlers/privacy.ts";
 import { publishHandlers } from "./app/handlers/publish.ts";
+import { reviewBatchHandlers } from "./app/handlers/reviewBatches.ts";
 import {
   AppMessage,
   AppModel,
@@ -65,6 +67,7 @@ import {
   renderWorkspaceModals,
 } from "./app/views/AppWorkspaceRouter.ts";
 import { workspaceToastAction, workspaceToastsOf } from "./app/WorkspaceToasts.ts";
+import { emptyBoostDraft } from "./features/ads/BoostDraft.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
 import { onboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
 import { analyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
@@ -206,6 +209,7 @@ export const App = Html.component({
       analyticsConsent: "unavailable",
       analyticsConsentUserId: null,
       analyticsMetric: "impressions",
+      analyticsTrend: null,
       analyticsOriginFilter: "all",
       analyticsVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       apiKeyPreset: "all",
@@ -227,6 +231,7 @@ export const App = Html.component({
       authTwoFactorUseBackup: false,
       blueskyAppPassword: "",
       blueskyIdentifier: "",
+      boostDraft: emptyBoostDraft,
       boostPostId: null,
       browserOnline: true,
       byoXClientIdDraft: activeWorkspace.byoXAppClientId ?? "",
@@ -235,6 +240,7 @@ export const App = Html.component({
       calendarRange: "week",
       chartRange: "14d",
       checkoutConfirmTier: "pro",
+      checkoutIntent: null,
       checkoutTermsAccepted: false,
       commandPaletteOpen: false,
       commandQuery: "",
@@ -268,6 +274,7 @@ export const App = Html.component({
       devLogStatusFilter: "all",
       erasureCompleted: false,
       expandedDevLogId: null,
+      expandedReviewBatchId: null,
       githubAuthEnabled: false,
       googleAuthEnabled: false,
       hoveredChartIndex: null,
@@ -338,6 +345,7 @@ export const App = Html.component({
       recoveryCodes: [],
       revealTokenLabel: "API key",
       revealTokenValue: "",
+      reviewBatchDetails: {},
       reviewCommentDrafts: {},
       reviewerName: "",
       route: initialRoute,
@@ -359,6 +367,7 @@ export const App = Html.component({
       theme,
       dismissedToastIds: [],
       toasts: returnNotice === null ? [] : [returnNotice],
+      trendAttempt: 0,
       twoFactorSetupCode: "",
       twoFactorSetupError: null,
       uploadAltText: "",
@@ -471,6 +480,7 @@ export const App = Html.component({
       keyboardSubscriptionFor(model),
       ...oauthSubscriptions(model),
       accountChoiceSubscription(model),
+      analyticsTrendSubscription(model),
     ];
   },
   update: {
@@ -484,6 +494,7 @@ export const App = Html.component({
     ...accountChoiceHandlers,
     ...privacyHandlers,
     ...publishHandlers,
+    ...reviewBatchHandlers,
     ...workspaceHandlers,
   },
   view: (h, model) => {

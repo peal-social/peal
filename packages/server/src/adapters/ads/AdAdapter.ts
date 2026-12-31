@@ -1,5 +1,13 @@
 import type { RunningDailyBudget } from "@peal/domain";
-import type { AdChangeKind, AdNetwork, AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
+import type {
+  AdBudgetLevel,
+  AdCampaignStatus,
+  AdChangeKind,
+  AdNetwork,
+  AttributionWindow,
+  AttributionWindowSource,
+  Iso4217Currency,
+} from "@peal/shared/Ads";
 import { formatMinorUnits, Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -287,6 +295,26 @@ const formatAdErrorReason = (
   return formatAdFallbackValue(error);
 };
 
+/** What the ad network itself answered, or `null` when the failure carries no answer to go by. */
+const answeredKindOf = (
+  structured: typeof StructuredAdErrorSchema.Type | undefined,
+): AdAdapterErrorKind | null => {
+  const tagKind =
+    structured?._tag !== undefined ? (AD_ERROR_TAG_KINDS.get(structured._tag) ?? null) : null;
+  if (tagKind !== null) {
+    return tagKind;
+  }
+
+  const statusCode = [structured?.status, structured?.statusCode, structured?.code].find(
+    (value): value is number => Schema.is(Schema.Finite)(value),
+  );
+
+  return statusCode !== undefined ? classifyAdErrorByStatus(statusCode) : null;
+};
+
+const decodeStructuredAdError = (error: DistilledAdErrorInput) =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(StructuredAdErrorSchema)(error));
+
 /**
  * Classifies an upstream Meta/Google Ads SDK error into a structured `AdAdapterError`
  * matching `SocialAdapter.ts`'s tag -> HTTP status -> message classification pipeline.
@@ -299,30 +327,39 @@ export const classifyAdAdapterError = (
     return error;
   }
 
-  const structured = Option.getOrUndefined(
-    Schema.decodeUnknownOption(StructuredAdErrorSchema)(error),
-  );
+  const structured = decodeStructuredAdError(error);
   const reason = formatAdErrorReason(error, structured);
 
-  const tagKind =
-    structured?._tag !== undefined ? (AD_ERROR_TAG_KINDS.get(structured._tag) ?? null) : null;
-  if (tagKind !== null) {
-    return new AdAdapterError({ kind: tagKind, network, reason });
-  }
-
-  const statusCode = [structured?.status, structured?.statusCode, structured?.code].find(
-    (value): value is number => Schema.is(Schema.Finite)(value),
-  );
-  const statusKind = statusCode !== undefined ? classifyAdErrorByStatus(statusCode) : null;
-  if (statusKind !== null) {
-    return new AdAdapterError({ kind: statusKind, network, reason });
-  }
-
   return new AdAdapterError({
-    kind: classifyAdErrorByMessage(reason),
+    kind: answeredKindOf(structured) ?? classifyAdErrorByMessage(reason),
     network,
     reason,
   });
+};
+
+/** The same failure, once it is certain that the ad network was left as it was. */
+export const withNothingWritten = ({ kind, network, reason }: AdAdapterError): AdAdapterError =>
+  new AdAdapterError({ kind, network, nothingWritten: true, reason });
+
+/** Runs what comes before the first write to an ad network, so its failures say nothing changed. */
+export const beforeWriting = <A, R>(
+  effect: Effect.Effect<A, AdAdapterError, R>,
+): Effect.Effect<A, AdAdapterError, R> => Effect.mapError(effect, withNothingWritten);
+
+/**
+ * Classifies the failure of a write. One the ad network refused changed nothing. Without an answer,
+ * or with a server error, it may have gone through.
+ */
+export const classifyAdWriteError = (
+  network: AdNetwork,
+  error: DistilledAdErrorInput,
+): AdAdapterError => {
+  const answeredKind = answeredKindOf(decodeStructuredAdError(error));
+  const classified = classifyAdAdapterError(network, error);
+
+  return answeredKind === null || answeredKind === "network_error"
+    ? classified
+    : withNothingWritten(classified);
 };
 
 /**
@@ -446,13 +483,19 @@ export interface AdCredentials {
 }
 
 export interface AdCampaignMetricRow {
+  readonly allConversions?: number | null;
   readonly attributionWindow: AttributionWindow;
+  readonly attributionWindowSource?: AttributionWindowSource;
+  readonly budgetLevel?: AdBudgetLevel;
   readonly campaignName: string;
+  readonly campaignStatus?: AdCampaignStatus;
   readonly clicks: number;
   readonly conversionAction: string;
-  readonly conversionValueUsdCents: number;
+  readonly conversionValueUsdCents: number | null;
   readonly conversions: number;
   readonly currency?: string;
+  /** In minor units. `null` when the campaign has no daily budget. */
+  readonly dailyBudgetCents?: number | null;
   readonly externalCampaignId: string;
   readonly impressions: number;
   readonly network: AdNetwork;
@@ -476,8 +519,14 @@ export interface ApplyAdChangeInput {
   readonly currentDailyBudgetCents?: number;
   readonly field: string;
   readonly kind: AdChangeKind;
+  /** Set when an earlier run may have written this change, or a part of it. */
+  readonly mayHaveRunBefore?: true;
+  /** Marks what a change creates, so a later run finds it instead of creating it twice. */
+  readonly proposalId?: string;
   readonly proposedDailyBudgetCents?: number;
   readonly proposedValue: string;
+  /** A `MetaBoostSpec` as JSON. */
+  readonly specJson?: string;
   readonly targetRef: string;
 }
 
@@ -506,10 +555,15 @@ export const runningBudgetsOf = (
 /** One campaign as the ad network reports it now, in the account's own minor units. */
 export interface LiveCampaignBudget {
   readonly active: boolean;
+  readonly budgetLevel?: AdBudgetLevel;
   /** The network's id for the budget itself. Campaigns that share a budget share this. */
   readonly budgetRef: string;
+  /** Canonical campaign reference matching `fetchRunningBudgets` when the proposal used a shorthand ID. */
+  readonly canonicalTargetRef?: string;
   /** `null` when the campaign has no daily budget of its own. */
   readonly dailyBudgetCents: number | null;
+  /** What the ad network calls the campaign. */
+  readonly targetName?: string;
 }
 
 /**
@@ -607,6 +661,35 @@ export interface RollbackAdChangeInput {
   readonly targetRef: string;
 }
 
+export interface RollbackAdChangeResult {
+  /** What the ad network reported once the rollback was sent. */
+  readonly liveVerifiedValue?: string;
+  readonly reverted: boolean;
+}
+
+/** Refuses to call a rollback done until the ad network itself reports what it was to put back. */
+export const requireRolledBack = (
+  network: AdNetwork,
+  {
+    expectedValue,
+    isRestored,
+    liveValue,
+  }: {
+    readonly expectedValue: string;
+    readonly isRestored: boolean;
+    readonly liveValue: string;
+  },
+): Effect.Effect<RollbackAdChangeResult, AdAdapterError> =>
+  isRestored
+    ? Effect.succeed({ liveVerifiedValue: liveValue, reverted: true })
+    : Effect.fail(
+        new AdAdapterError({
+          kind: "unknown",
+          network,
+          reason: `Post-rollback live verification mismatch: expected "${expectedValue}", got "${liveValue}"`,
+        }),
+      );
+
 export interface AdNetworkAdapter {
   readonly applyAndVerify: (
     input: ApplyAdChangeInput,
@@ -644,7 +727,7 @@ export interface AdNetworkAdapter {
   }) => Effect.Effect<LiveCampaignBudget, AdAdapterError>;
   readonly rollbackChange: (
     input: RollbackAdChangeInput,
-  ) => Effect.Effect<{ readonly reverted: boolean }, AdAdapterError>;
+  ) => Effect.Effect<RollbackAdChangeResult, AdAdapterError>;
 }
 
 export interface AdAdapterRegistryShape {

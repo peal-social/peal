@@ -6,6 +6,26 @@ import { Schema } from "effect";
 
 const pkgRoot = path.resolve(import.meta.dirname, "..");
 
+/** Read from the source: this Apache-2.0 package may not depend on `@peal/domain`. */
+const servedToolNames = (): readonly string[] => {
+  const apiSource = readFileSync(
+    path.join(pkgRoot, "../domain/src/Apis.api.ts"),
+    "utf-8"
+  );
+
+  const allowlist =
+    /export const pealMcpExpose = \[(?<items>[\s\S]*?)\]/u.exec(apiSource)
+      ?.groups?.["items"] ?? "";
+
+  return [...allowlist.matchAll(/"(?<name>[^"]+)"/gu)].map((match) => {
+    const name = match.groups?.["name"] ?? "";
+
+    return name.endsWith(".get")
+      ? `Peal_${name.replace(".get", "_get")}`
+      : `Peal_${name}_send`;
+  });
+};
+
 const SkillPackageManifestSchema = Schema.Struct({
   files: Schema.Array(Schema.String),
   homepage: Schema.String,
@@ -15,6 +35,7 @@ const SkillPackageManifestSchema = Schema.Struct({
 });
 
 const PluginManifestSchema = Schema.Struct({
+  description: Schema.String,
   license: Schema.String,
   mcpServers: Schema.Struct({
     peal: Schema.Struct({
@@ -116,6 +137,9 @@ describe("@peal-social/skills package & plugin manifests", () => {
       const plugin = decodeJsonFile(PluginManifestSchema, relPath);
 
       expect(plugin.name, relPath).toBe("peal");
+      expect(plugin.description, relPath).not.toMatch(
+        /\d+\s+(?:[\w-]+\s+)*tools?\b/iu
+      );
       expect(plugin.license, relPath).toBe("Apache-2.0");
       expect(plugin.version, relPath).toBe(manifest.version);
       expect(plugin.skills, relPath).toEqual(["./skills/peal"]);
@@ -139,7 +163,7 @@ describe("@peal-social/skills package & plugin manifests", () => {
     expect(claudePlugin.mcpServers.peal.type).toBe("http");
   });
 
-  it("enforces SkillSpector frontmatter, metadata.openclaw.envVars, canonical api.peal.social/peal_sk_, curl hygiene, and 18-tool MCP safety documentation in SKILL.md", () => {
+  it("enforces SkillSpector frontmatter, metadata.openclaw.envVars, canonical api.peal.social/peal_sk_, curl hygiene, and MCP safety documentation in SKILL.md", () => {
     const manifest = decodeJsonFile(SkillPackageManifestSchema, "package.json");
 
     const skillMd = readFileSync(
@@ -275,10 +299,11 @@ describe("@peal-social/skills package & plugin manifests", () => {
     // Agent Skills / ClawHub conciseness limit
     expect(skillMd.split("\n").length).toBeLessThanOrEqual(500);
 
-    // Verify exposed MCP tools (exact 18) and human-only exclusions (exact 7) independently
+    // Verify exposed MCP tools (the server's allowlist) and human-only exclusions (exact 8) independently
     const humanOnlyTools = [
       "Peal_ApproveAdChange_send",
       "Peal_RejectAdChange_send",
+      "Peal_ResolveAdChangeOutcome_send",
       "Peal_RollbackAdChange_send",
       "Peal_ConfigureAdAccountWrites_send",
       "Peal_CancelSubscription_send",
@@ -302,7 +327,7 @@ describe("@peal-social/skills package & plugin manifests", () => {
       ),
     ];
 
-    expect(exposedTools.length).toBe(18);
+    expect(exposedTools.toSorted()).toEqual(servedToolNames().toSorted());
 
     for (const forbidden of humanOnlyTools) {
       expect(

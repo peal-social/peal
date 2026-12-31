@@ -33,6 +33,7 @@ import {
   recordAdAdapterErrorMetric,
   requireAdCurrency,
   requireApprovedCurrentBudget,
+  requireRolledBack,
   requireRollbackWithinLimit,
   runAdDistilled,
   runningBudgetsOf,
@@ -273,6 +274,42 @@ export const makeXAdsAdapter = (
         };
       }),
     );
+
+  /** Reads a campaign back after a rollback, and refuses one that isn't what it was to be. */
+  const verifyRolledBack = Effect.fnUntraced(function* (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    {
+      accountId,
+      campaignId,
+      expected,
+    }: {
+      readonly accountId: string;
+      readonly campaignId: string;
+      readonly expected:
+        | { readonly dailyBudgetMicros: number }
+        | { readonly status: "ACTIVE" | "PAUSED" };
+    },
+  ) {
+    const { data: campaign } = yield* runAdDistilled(
+      "x",
+      credsLayer,
+      httpClient,
+      getCampaign({ account_id: accountId, campaign_id: campaignId }),
+    );
+    const [expectedValue, liveValue] =
+      "status" in expected
+        ? [expected.status, campaign?.entity_status ?? ""]
+        : [
+            String(expected.dailyBudgetMicros),
+            String(campaign?.daily_budget_amount_local_micro ?? ""),
+          ];
+
+    return yield* requireRolledBack("x", {
+      expectedValue,
+      isRestored: liveValue === expectedValue,
+      liveValue,
+    });
+  });
 
   const resolveFundingInstrumentId = (
     credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
@@ -761,7 +798,7 @@ export const makeXAdsAdapter = (
           campaignName: camp.name ?? camp.id,
           clicks: totals?.clicks ?? 0,
           conversionAction,
-          conversionValueUsdCents: 0,
+          conversionValueUsdCents: null,
           conversions: 0,
           currency,
           externalCampaignId: camp.id,
@@ -811,7 +848,12 @@ export const makeXAdsAdapter = (
           Effect.mapError((error) => classifyAdAdapterError("x", error)),
         );
 
-        return { reverted: true };
+        // X only pauses it: a deleted campaign can't be brought back.
+        return yield* verifyRolledBack(credsLayer, {
+          accountId,
+          campaignId: createdId,
+          expected: { status: "PAUSED" },
+        });
       }
 
       const campId = input.targetRef;
@@ -836,7 +878,11 @@ export const makeXAdsAdapter = (
           Effect.mapError((error) => classifyAdAdapterError("x", error)),
         );
 
-        return { reverted: true };
+        return yield* verifyRolledBack(credsLayer, {
+          accountId,
+          campaignId: campId,
+          expected: { dailyBudgetMicros: prevMicros },
+        });
       }
 
       if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
@@ -864,7 +910,11 @@ export const makeXAdsAdapter = (
           Effect.mapError((error) => classifyAdAdapterError("x", error)),
         );
 
-        return { reverted: true };
+        return yield* verifyRolledBack(credsLayer, {
+          accountId,
+          campaignId: campId,
+          expected: { status: input.previousValueSnapshot },
+        });
       }
 
       return yield* new AdAdapterError({

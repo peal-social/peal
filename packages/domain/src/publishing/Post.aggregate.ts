@@ -2,7 +2,13 @@ import * as Domain from "@alchemy.run/domain";
 import { PostId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import type { FinishedWebhookTarget } from "@peal/shared/WebhookEvents";
-import { LiveVerificationState } from "@peal/shared/WebhookEvents";
+import {
+  LiveVerificationState,
+  maxTargetFailureReasonLength,
+  maxTargetWarningLength,
+  maxTargetWarnings,
+} from "@peal/shared/WebhookEvents";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -37,6 +43,7 @@ import {
   PostUpdated,
   RecordTargetLiveVerification,
   RecordTargetOutcome,
+  RetryTarget,
   ReviewPost,
   SchedulePost,
   StartPostPublishing,
@@ -44,8 +51,10 @@ import {
   SubmitPostForReview,
   TargetLiveVerified,
   TargetNotFound,
+  TargetNotRetryable,
   TargetOutcomeRecorded,
   TargetOutcomeStatus,
+  TargetRetried,
   UpdatePost,
 } from "./Post.command.ts";
 
@@ -56,6 +65,7 @@ export const TargetDeliveryState = Schema.Struct({
   platformPostId: Schema.NullOr(Schema.String),
   spec: PostTargetSpec,
   status: TargetOutcomeStatus,
+  warnings: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type TargetDeliveryState = typeof TargetDeliveryState.Type;
 
@@ -224,13 +234,13 @@ export const mergeTargetsOnPostUpdate = (
   existingTargets: Readonly<Record<string, TargetDeliveryState>>,
   specs: readonly PostTargetSpec[],
 ): Readonly<Record<string, TargetDeliveryState>> =>
-  Object.fromEntries(
+  Record.fromEntries(
     matchPublishedTargetsOnPostUpdate(Object.values(existingTargets), specs, (item) => ({
       platform: item.spec.platform,
       socialAccountId: item.spec.socialAccountId,
       status: item.status,
       targetId: item.spec.targetId,
-    })).map(([spec, matched]) => {
+    })).map(([spec, matched]): readonly [string, TargetDeliveryState] => {
       if (matched !== undefined) {
         return [
           spec.targetId,
@@ -276,12 +286,32 @@ export const resetFailedTargetsToPending = (
   targets: Readonly<Record<string, TargetDeliveryState>>,
 ): Readonly<Record<string, TargetDeliveryState>> =>
   hasFailedTarget(targets)
-    ? Record.map(targets, (target) =>
-        target.status === "failed"
-          ? { ...target, failureReason: null, status: "pending" as const }
-          : target,
-      )
+    ? Record.map(targets, (target) => {
+        if (target.status !== "failed") {
+          return target;
+        }
+        const { warnings: _warnings, ...rest } = target;
+
+        return { ...rest, failureReason: null, status: "pending" as const };
+      })
     : targets;
+
+export const resetTargetToPending = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+  targetId: string,
+): Readonly<Record<string, TargetDeliveryState>> => {
+  const existing = targets[targetId];
+  if (existing === undefined) {
+    return targets;
+  }
+
+  const { warnings: _warnings, ...rest } = existing;
+
+  return {
+    ...targets,
+    [targetId]: { ...rest, failureReason: null, status: "pending" as const },
+  };
+};
 
 export const setTargetLiveVerification = (
   targets: Readonly<Record<string, TargetDeliveryState>>,
@@ -303,20 +333,25 @@ export const setTargetOutcome = (
   event: TargetOutcomeRecorded,
 ): Readonly<Record<string, TargetDeliveryState>> => {
   const existing = targets[event.targetId];
+  if (existing === undefined) {
+    return targets;
+  }
 
-  return existing === undefined
-    ? targets
-    : {
-        ...targets,
-        [event.targetId]: {
-          ...existing,
-          failureReason: event.failureReason,
-          liveVerification: event.liveVerification,
-          permalink: event.permalink,
-          platformPostId: event.platformPostId,
-          status: event.status,
-        },
-      };
+  const { warnings: _previousWarnings, ...rest } = existing;
+  const hasWarnings = event.warnings !== undefined && Array.isReadonlyArrayNonEmpty(event.warnings);
+
+  return {
+    ...targets,
+    [event.targetId]: {
+      ...rest,
+      failureReason: event.failureReason,
+      liveVerification: event.liveVerification,
+      permalink: event.permalink,
+      platformPostId: event.platformPostId,
+      status: event.status,
+      ...(hasWarnings ? { warnings: event.warnings } : {}),
+    },
+  };
 };
 
 const derivePostStatus = (
@@ -394,6 +429,29 @@ export const hasTikTokDirectPostTarget = (
   }
 
   return false;
+};
+
+const targetRequiresHumanApproval = (spec: PostTargetSpec): boolean =>
+  spec.platform === "youtube" ||
+  (spec.platform === "tiktok" &&
+    !(spec.options?.platform === "tiktok" && spec.options.deliveryMode === "draftInbox"));
+
+const normalizeFailureReason = (reason: string | null): string | null =>
+  reason === null ? null : reason.slice(0, maxTargetFailureReasonLength);
+
+const normalizeTargetWarnings = (
+  warnings: readonly string[] | undefined,
+): readonly string[] | undefined => {
+  if (warnings === undefined || Array.isReadonlyArrayEmpty(warnings)) {
+    return undefined;
+  }
+
+  const normalized = warnings
+    .map((warning) => warning.trim().slice(0, maxTargetWarningLength))
+    .filter((warning) => warning.length > 0)
+    .slice(0, maxTargetWarnings);
+
+  return Array.isReadonlyArrayNonEmpty(normalized) ? normalized : undefined;
 };
 
 /**
@@ -489,6 +547,7 @@ export class Post extends Domain.Aggregate("Post", {
     ReviewPost,
     SchedulePost,
     StartPostPublishing,
+    RetryTarget,
     RecordTargetOutcome,
     RecordTargetLiveVerification,
     CancelPost,
@@ -579,8 +638,11 @@ export class Post extends Domain.Aggregate("Post", {
         nextPostStatus === "partialFailure" ||
         nextPostStatus === "unconfirmed";
 
+      const failureReason = normalizeFailureReason(command.failureReason);
+      const warnings = normalizeTargetWarnings(command.warnings);
+
       const baseEvent = new TargetOutcomeRecorded({
-        failureReason: command.failureReason,
+        failureReason,
         liveVerification: command.liveVerification,
         nextPostStatus,
         permalink: command.permalink,
@@ -591,6 +653,7 @@ export class Post extends Domain.Aggregate("Post", {
         socialAccountId: target.spec.socialAccountId,
         status: command.status,
         targetId: command.targetId,
+        ...(warnings !== undefined ? { warnings } : {}),
         workspaceId: command.workspaceId,
       });
 
@@ -604,6 +667,10 @@ export class Post extends Domain.Aggregate("Post", {
         if (entry.status === "pending") {
           continue;
         }
+        const entryWarnings =
+          entry.warnings !== undefined && Array.isReadonlyArrayNonEmpty(entry.warnings)
+            ? entry.warnings
+            : undefined;
         settledTargets.push({
           failureReason: entry.failureReason,
           liveVerification: entry.liveVerification,
@@ -612,12 +679,13 @@ export class Post extends Domain.Aggregate("Post", {
           socialAccountId: entry.spec.socialAccountId,
           status: entry.status,
           targetId: entry.spec.targetId,
+          ...(entryWarnings !== undefined ? { warnings: entryWarnings } : {}),
         });
       }
 
       return [
         new TargetOutcomeRecorded({
-          failureReason: command.failureReason,
+          failureReason,
           liveVerification: command.liveVerification,
           nextPostStatus,
           permalink: command.permalink,
@@ -628,6 +696,53 @@ export class Post extends Domain.Aggregate("Post", {
           settledTargets,
           socialAccountId: target.spec.socialAccountId,
           status: command.status,
+          targetId: command.targetId,
+          ...(warnings !== undefined ? { warnings } : {}),
+          workspaceId: command.workspaceId,
+        }),
+      ];
+    }),
+    RetryTarget: Effect.fn(function* (state, command) {
+      const actor = yield* requireWorkspaceAccess(
+        command.workspaceId,
+        "workspace:publish",
+        "workspace:publish",
+      );
+      const post = yield* existingPost(state, command.workspaceId);
+      const target = post.targets[command.targetId];
+
+      if (target === undefined) {
+        return yield* new TargetNotFound();
+      }
+
+      const isPostRetryable =
+        post.status === "failed" ||
+        post.status === "partialFailure" ||
+        post.status === "unconfirmed" ||
+        post.status === "publishing";
+
+      if (!isPostRetryable || target.status !== "failed") {
+        return yield* new TargetNotRetryable({
+          currentStatus: target.status,
+          targetId: command.targetId,
+        });
+      }
+
+      const isHumanSession = actor._tag === "Member" && actor.via._tag === "Session";
+
+      if (!isHumanSession && !post.approvedByHuman && targetRequiresHumanApproval(target.spec)) {
+        return yield* new HumanSessionRequired({
+          action:
+            target.spec.platform === "youtube"
+              ? "publish a YouTube post without explicit human approval"
+              : "publish a TikTok direct post without explicit human approval",
+        });
+      }
+
+      return [
+        new TargetRetried({
+          postId: command.postId,
+          round: post.round + 1,
           targetId: command.targetId,
           workspaceId: command.workspaceId,
         }),
@@ -902,6 +1017,15 @@ export class Post extends Domain.Aggregate("Post", {
             ...state,
             status: event.nextPostStatus,
             targets: setTargetOutcome(state.targets, event),
+          }
+        : state,
+    TargetRetried: (state, event) =>
+      state._tag === "Existing"
+        ? {
+            ...state,
+            round: event.round,
+            status: "publishing" as const,
+            targets: resetTargetToPending(state.targets, event.targetId),
           }
         : state,
   },

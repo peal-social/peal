@@ -15,6 +15,7 @@ import {
   PauseSocialAccount,
   PealApi,
   ProposeAdChange,
+  RecordReviewDecision,
   RegisterWebhookEndpoint,
   RemoveMember,
   ReserveMediaUpload,
@@ -32,6 +33,7 @@ import type {
   ApiKeyId,
   ConnectLinkId,
   MediaAssetId,
+  PostId,
   ReviewBatchId,
   SocialAccountId,
   UserId,
@@ -68,6 +70,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { sendReviewDecisionNotification } from "../mail/ReviewDecisionEmail.ts";
 import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
 import { sendMailOnce, takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
 import {
@@ -122,6 +125,7 @@ export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "RegisterWebhookEndpoint",
   "RevokeWebhookEndpoint",
   "CreateReviewBatch",
+  "RecordReviewDecision",
   "RevokeReviewBatch",
   "CreateConnectLink",
   "RevokeConnectLink",
@@ -341,6 +345,7 @@ const DeleteMediaAssetSchemas = commandSchemas(DeleteMediaAsset);
 const RegisterWebhookEndpointSchemas = commandSchemas(RegisterWebhookEndpoint);
 const RevokeWebhookEndpointSchemas = commandSchemas(RevokeWebhookEndpoint);
 const CreateReviewBatchSchemas = commandSchemas(CreateReviewBatch);
+const RecordReviewDecisionSchemas = commandSchemas(RecordReviewDecision);
 const RevokeReviewBatchSchemas = commandSchemas(RevokeReviewBatch);
 const CreateConnectLinkSchemas = commandSchemas(CreateConnectLink);
 const RevokeConnectLinkSchemas = commandSchemas(RevokeConnectLink);
@@ -1253,6 +1258,50 @@ const syncCommandCore = (input: {
         }),
       );
 
+    const notifyReviewDecision = (reviewBatchId: ReviewBatchId, postId: PostId) =>
+      whenPresent(Option.all([maybeStore, maybeMailer]), ([store, mailer]) =>
+        sendReviewDecisionNotification({
+          appUrl: appBase,
+          billingEnabled: config.billingEnabled,
+          committed,
+          deliverEmail: (send) =>
+            deliverBestEffortSyncEmail(commandName, {
+              send,
+              step: "reviewDecisionRecorded email failed",
+            }),
+          mailer,
+          mapStepError: step,
+          postId,
+          retry: retryTransientSync,
+          reviewBatchId,
+          store,
+        }).pipe(
+          Effect.timeoutOption("5 seconds"),
+          Effect.flatMap((completed) =>
+            Option.isNone(completed)
+              ? Effect.logWarning(
+                  `Review decision notification timed out for ${reviewBatchId}/${postId}`,
+                )
+              : Effect.void,
+          ),
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            (cause) =>
+              Effect.gen(function* () {
+                yield* Metric.update(
+                  Metric.withAttributes(domainSyncErrorsCounter, {
+                    command: commandName,
+                  }),
+                  1,
+                );
+                yield* Effect.logError(
+                  `Best-effort review decision notification failed for ${reviewBatchId}/${postId}: ${String(Cause.squash(cause))}`,
+                );
+              }),
+          ),
+        ),
+      );
+
     const decoded = <
       D extends Schema.Decoder<unknown, never>,
       W extends Schema.Decoder<D["Type"], never>,
@@ -1377,6 +1426,15 @@ const syncCommandCore = (input: {
         () =>
           Effect.flatMap(decoded(CreateReviewBatchSchemas), ({ reviewBatchId }) =>
             syncReviewLink(reviewBatchId),
+          ),
+      ],
+      [
+        "RecordReviewDecision",
+        () =>
+          Effect.flatMap(
+            decoded(RecordReviewDecisionSchemas),
+            ({ postId, reviewBatchId, tokenDigest }) =>
+              tokenDigest === null ? Effect.void : notifyReviewDecision(reviewBatchId, postId),
           ),
       ],
       [

@@ -2,7 +2,7 @@ import type { Actor, AdChangeProposalState } from "@peal/domain";
 import type { PealEmail } from "@peal/emails";
 import { plainMailText } from "@peal/emails";
 import type { AdChangeKind } from "@peal/shared/Ads";
-import { formatMinorUnits } from "@peal/shared/Ads";
+import { describeAdChange, formatMinorUnits } from "@peal/shared/Ads";
 import * as Match from "effect/Match";
 
 type AdChangeProposalRecord = Extract<AdChangeProposalState, { readonly _tag: "Existing" }>;
@@ -70,6 +70,8 @@ export const adChangeApprovalEmail = (input: {
     reviewUrl: input.reviewUrl,
     targetRef: proposal.targetRef,
     workspaceName: input.workspaceName,
-    writtenValue: KINDS_RUN_AS_WRITTEN.has(proposal.kind) ? proposal.proposedValue : null,
+    writtenValue: KINDS_RUN_AS_WRITTEN.has(proposal.kind)
+      ? describeAdChange({ ...proposal, currency }).proposedValue
+      : null,
   };
 };

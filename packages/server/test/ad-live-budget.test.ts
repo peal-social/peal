@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
-import type { AdNetworkAdapter } from "../src/adapters/ads/AdAdapter.ts";
+import type { AdNetworkAdapter, LiveCampaignBudget } from "../src/adapters/ads/AdAdapter.ts";
 import { previousValueBeforeAnyRun } from "../src/adapters/ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "../src/adapters/ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "../src/adapters/ads/MetaAdsAdapter.ts";
@@ -15,6 +16,8 @@ import { makeXAdsAdapter } from "../src/adapters/ads/XAdsAdapter.ts";
 interface PretendNetwork {
   readonly adapter: AdNetworkAdapter;
   readonly budgetRef: string;
+  /** What the adapter also tells an approver about the campaign. */
+  readonly details: Partial<LiveCampaignBudget>;
   /** What the adapter stored before a budget change, for this many minor units. */
   readonly budgetSnapshot: (minorUnits: number) => string;
   readonly externalAccountId: string;
@@ -28,17 +31,33 @@ interface PretendNetwork {
   readonly writes: () => number;
 }
 
-/** `live` is the budget of the campaign the tests change, in minor units. */
-const stub = (respond: (url: string, isWrite: boolean, live: number) => unknown) => {
+const textOf = (request: HttpClientRequest.HttpClientRequest): string =>
+  `${request.url} ${JSON.stringify(request.urlParams)} ${
+    request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+  }`;
+
+/** The campaign the tests change: its budget, in minor units, and whether it runs. */
+interface LiveCampaign {
+  readonly budget: number;
+  readonly running: boolean;
+}
+
+const stub = (respond: (url: string, isWrite: boolean, live: LiveCampaign) => unknown) => {
   let writes = 0;
-  let live = 10_000;
-  let next = live;
+  let live: LiveCampaign = { budget: 10_000, running: true };
+  let next = live.budget;
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
       const search = request.url.includes(":search") || request.url.includes("/get/");
       const isWrite = request.method !== "GET" && !search;
       writes += isWrite ? 1 : 0;
-      live = isWrite ? next : live;
+      if (isWrite) {
+        const text = textOf(request);
+        live = {
+          budget: next,
+          running: !/PAUSED|DISABLE/u.test(text) && (live.running || /ACTIVE|ENABLE/u.test(text)),
+        };
+      }
 
       return HttpClientResponse.fromWeb(
         request,
@@ -71,12 +90,19 @@ const pretendMeta = (): PretendNetwork => {
       return { data: [{ daily_budget: "10000", id: "camp_1" }, { id: "camp_set_budget" }] };
     }
 
-    return { account_id: "555", daily_budget: String(live), id: "camp_1", status: "ACTIVE" };
+    return {
+      account_id: "555",
+      daily_budget: String(live.budget),
+      id: "camp_1",
+      name: "Winter launch",
+      status: live.running ? "ACTIVE" : "PAUSED",
+    };
   });
 
   return {
     adapter: makeMetaAdsAdapter(http.client),
     budgetRef: "camp_1",
+    details: { budgetLevel: "campaign", targetName: "Winter launch" },
     budgetSnapshot: String,
     externalAccountId: "act_555",
     name: "Meta",
@@ -94,16 +120,39 @@ const pretendMeta = (): PretendNetwork => {
 const pretendGoogle = (): PretendNetwork => {
   const campaign = (
     id: string,
-    { amountMicros, budget }: { readonly amountMicros: string; readonly budget: string },
+    {
+      amountMicros,
+      budget,
+      name,
+      status = "ENABLED",
+    }: {
+      readonly amountMicros: string;
+      readonly budget: string;
+      readonly name?: string;
+      readonly status?: string;
+    },
   ) => ({
-    campaign: { resourceName: `customers/123/campaigns/${id}`, status: "ENABLED" },
-    campaignBudget: { amountMicros, resourceName: `customers/123/campaignBudgets/${budget}` },
+    campaign: {
+      ...(name !== undefined ? { name } : {}),
+      resourceName: `customers/123/campaigns/${id}`,
+      status,
+    },
+    campaignBudget: {
+      amountMicros,
+      explicitlyShared: false,
+      resourceName: `customers/123/campaignBudgets/${budget}`,
+    },
   });
   const http = stub((_url, _isWrite, live) => ({
     results: [
-      campaign("1", { amountMicros: String(live * 10_000), budget: "7" }),
+      campaign("1", {
+        amountMicros: String(live.budget * 10_000),
+        budget: "7",
+        name: "Winter launch",
+        status: live.running ? "ENABLED" : "PAUSED",
+      }),
       // Shares the first campaign's budget, so Google spends it once.
-      campaign("2", { amountMicros: String(live * 10_000), budget: "7" }),
+      campaign("2", { amountMicros: String(live.budget * 10_000), budget: "7" }),
       campaign("3", { amountMicros: "50000000", budget: "8" }),
     ],
   }));
@@ -111,6 +160,11 @@ const pretendGoogle = (): PretendNetwork => {
   return {
     adapter: makeGoogleAdsAdapter(http.client),
     budgetRef: "customers/123/campaignBudgets/7",
+    details: {
+      budgetLevel: "campaign",
+      canonicalTargetRef: "customers/123/campaigns/1",
+      targetName: "Winter launch",
+    },
     budgetSnapshot: (minorUnits) =>
       `customers/123/campaignBudgets/7|${String(minorUnits * 10_000)}`,
     externalAccountId: "123",
@@ -161,13 +215,20 @@ const pretendTikTok = (): PretendNetwork => {
     operation_status: status,
     secondary_status: secondaryStatus,
   });
-  const smartPlus = (live: number) => [
-    row("tt_1", { budget: live / 100, budgetMode: "BUDGET_MODE_DAY", status: "ENABLE" }),
+  const smartPlus = (live: LiveCampaign) => [
+    {
+      ...row("tt_1", {
+        budget: live.budget / 100,
+        budgetMode: "BUDGET_MODE_DAY",
+        status: live.running ? "ENABLE" : "DISABLE",
+      }),
+      campaign_name: "Winter launch",
+    },
     row("tt_2", { budget: 50, budgetMode: "BUDGET_MODE_DYNAMIC_DAILY_BUDGET", status: "ENABLE" }),
     row("tt_paused", { budget: 70, budgetMode: "BUDGET_MODE_DAY", status: "DISABLE" }),
     row("tt_lifetime", { budget: 900, budgetMode: "BUDGET_MODE_TOTAL", status: "ENABLE" }),
   ];
-  const lists = (url: string, live: number) => {
+  const lists = (url: string, live: LiveCampaign) => {
     if (url.includes("/smart_plus/campaign/get/")) {
       return smartPlus(live);
     }
@@ -211,6 +272,7 @@ const pretendTikTok = (): PretendNetwork => {
   return {
     adapter: makeTikTokAdsAdapter(http.client),
     budgetRef: "tt_1",
+    details: { budgetLevel: "campaign", targetName: "Winter launch" },
     budgetSnapshot: String,
     externalAccountId: "700",
     name: "TikTok",
@@ -239,7 +301,9 @@ const pretendX = (): PretendNetwork => {
   });
   const http = stub((url, _isWrite, live) => {
     if (/campaigns\/x_1/u.test(url)) {
-      return { data: campaign("x_1", live * 10_000, "ACTIVE") };
+      return {
+        data: campaign("x_1", live.budget * 10_000, live.running ? "ACTIVE" : "PAUSED"),
+      };
     }
     if (url.includes("/line_items")) {
       return {
@@ -272,6 +336,7 @@ const pretendX = (): PretendNetwork => {
       enabled: true,
     }),
     budgetRef: "x_1",
+    details: {},
     budgetSnapshot: String,
     externalAccountId: "18ce54",
     name: "X",
@@ -306,6 +371,7 @@ describe.each(
     );
 
     expect(live).toEqual({
+      ...network.details,
       active: true,
       budgetRef: network.budgetRef,
       dailyBudgetCents: 10_000,
@@ -425,6 +491,7 @@ describe.each(
     expect(Result.isFailure(await rollback(network.runningSnapshot, 9999))).toBe(true);
     expect(network.writes()).toBe(0);
 
+    network.takeBudget(9000);
     expect(Result.isSuccess(await rollback(network.budgetSnapshot(9000), 9000))).toBe(true);
     expect(Result.isSuccess(await rollback(network.runningSnapshot, 10_000))).toBe(true);
     expect(network.writes()).toBe(2);

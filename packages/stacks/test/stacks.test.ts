@@ -36,6 +36,7 @@ import {
 import { BACKUP_LOCK_DAYS, BACKUP_RETENTION_DAYS } from "../src/postgres-backup.ts";
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
+  LOG_ALERTS,
   BACKUP_MISSING_RANGE_MINUTES,
   OVERDUE_POSTS_LOG_BODY,
   TELEMETRY_STACK_NAME,
@@ -1016,6 +1017,19 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           [{ minTLS: "1.2", name: "media.peal.social" }],
         );
 
+        // Parts of an upload nobody finished belong to no file, so nothing else would delete them.
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "lifecycleRules", logicalId: "PealMediaBucket" }),
+          [
+            {
+              abortMultipartUploadsTransition: { condition: { maxAge: 86_400, type: "Age" } },
+              enabled: true,
+              id: "abort-incomplete-uploads",
+              prefix: "",
+            },
+          ],
+        );
+
         const srvEnv = readProp(prodCompiled.resources, {
           key: "environment",
           logicalId: "PealServer",
@@ -1023,6 +1037,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Predicate.isObject(srvEnv));
 
         if (Predicate.isObject(srvEnv)) {
+          assert.equal(srvEnv["PEAL_TRUST_PROXY_HEADER"], "cf-connecting-ip");
           assert.equal(srvEnv["S3_PUBLIC_BASE_URL"], "https://media.peal.social");
           assert.equal(
             srvEnv["TIKTOK_REDIRECT_URI"],
@@ -1169,6 +1184,27 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         }
       }).pipe(Effect.asVoid),
   );
+
+  it("alerts on log messages the server still writes", () => {
+    const serverSource = (path: string) =>
+      readFileSync(resolve(import.meta.dirname, "../../server/src", path), "utf8");
+    const written = [
+      "billing/StripeWebhook.ts",
+      "workers/AccountBillingWorker.ts",
+      "workers/ErasureWorker.ts",
+    ]
+      .map(serverSource)
+      .join("\n");
+
+    for (const { messages } of Object.values(LOG_ALERTS)) {
+      for (const message of messages) {
+        // The server adds the Stripe event type to this one, and has it in a list of its own.
+        for (const part of message.split("webhook received: ")) {
+          assert.include(written, part);
+        }
+      }
+    }
+  });
 
   it.live("wires Axiom dataset Output DAG edges into OtelIngestToken in TelemetryStack", () =>
     Effect.gen(function* () {
@@ -1337,6 +1373,20 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(
           readProp(compiled.resources, { key, logicalId: "OverduePostsMonitor" }),
           expected,
+        );
+      }
+
+      for (const [logicalId, alert] of Object.entries(LOG_ALERTS)) {
+        const apl = yield* Output.evaluate(
+          readProp(compiled.resources, { key: "aplQuery", logicalId }),
+          { LogsDataset: { name: "peal-prod-logs" } },
+        ).pipe(Effect.provide(Alchemy.inMemoryState()));
+        for (const message of alert.messages) {
+          assert.include(String(apl), `"${message}"`);
+        }
+        assert.equal(
+          readProp(compiled.resources, { key: "threshold", logicalId }),
+          alert.threshold,
         );
       }
 

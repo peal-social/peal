@@ -58,20 +58,22 @@ A data deletion request also covers accounts the person removed from Peal earlie
 | LinkedIn pages | `rw_organization_admin`, `r_organization_social`, `w_organization_social`                                                                                |
 | X              | `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`                                                                               |
 | Instagram      | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`     |
-| Facebook       | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_read_user_content`, `read_insights`                  |
+| Facebook       | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`                                             |
 | Threads        | `threads_basic`, `threads_content_publish`, `threads_manage_insights`, and `threads_location_tagging` if you set `THREADS_LOCATION_TAGGING_ENABLED=true` |
 | TikTok         | `user.info.basic`, `user.info.profile`, `video.publish`, `video.upload`, `video.list`                                                                    |
 | YouTube        | `youtube.upload`, `youtube.readonly`, and `youtube.force-ssl` if you set `YOUTUBE_FIRST_COMMENT_ENABLED=true`                                            |
+
+Meta lists `pages_read_user_content` as a dependency of `pages_manage_engagement`, which Peal uses to post first comments. Peal doesn't ask for it, because it doesn't read what visitors write. If Meta refuses first comments or your App Review over it, open an issue.
 
 Some networks review your app before it can post publicly or connect accounts other than yours. That can take days or weeks, so start early. Until TikTok has reviewed yours, posts stay private (`SELF_ONLY`). Until Google's YouTube API Services Compliance Audit approves your project, YouTube locks API-uploaded videos to `private`.
 
 ## Ad networks
 
-| Network    | Callback address                 | Permissions                                         | Settings                                           |
-| ---------- | -------------------------------- | --------------------------------------------------- | -------------------------------------------------- |
-| Meta Ads   | `/api/oauth/ads/meta/callback`   | `ads_read`, `ads_management`                        | `META_APP_ID`, `META_APP_SECRET`                   |
-| Google Ads | `/api/oauth/ads/google/callback` | `https://www.googleapis.com/auth/adwords`           | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
-| TikTok Ads | `/api/oauth/ads/tiktok/callback` | Ad Account Management, Ads Management and Reporting | `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_APP_SECRET`       |
+| Network    | Callback address                 | Permissions                                                                                  | Settings                                           |
+| ---------- | -------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Meta Ads   | `/api/oauth/ads/meta/callback`   | `ads_read`, `ads_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` | `META_APP_ID`, `META_APP_SECRET`                   |
+| Google Ads | `/api/oauth/ads/google/callback` | `https://www.googleapis.com/auth/adwords`                                                    | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
+| TikTok Ads | `/api/oauth/ads/tiktok/callback` | Ad Account Management, Ads Management and Reporting                                          | `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_APP_SECRET`       |
 
 For Google Ads, turn on the Google Ads API in your Google Cloud project and check its access level there. Google requires passkey authentication on the Google account when creating new refresh tokens. You no longer need a developer token. If you already have one, you can still set `GOOGLE_ADS_DEVELOPER_TOKEN`.
 

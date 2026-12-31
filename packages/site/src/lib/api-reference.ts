@@ -14,115 +14,45 @@ type Json = Schema.Json;
 
 type JsonObject = Readonly<Record<string, Json>>;
 
-/** Who may call an endpoint, mirrored from the server's authorization checks. */
+/** Who may call an endpoint, read directly from `x-peal-auth` in `openapi.json`. */
 type ApiAccess =
   | { readonly kind: "public" }
-  | { readonly kind: "scope"; readonly scope: string }
+  | { readonly kind: "scope"; readonly scopes: readonly [string, ...string[]] }
   | { readonly kind: "session"; readonly who: string };
 
-const owner: ApiAccess = { kind: "session", who: "a workspace owner" };
-const read: ApiAccess = { kind: "scope", scope: "workspace:read" };
-const write: ApiAccess = { kind: "scope", scope: "workspace:write" };
-const publish: ApiAccess = { kind: "scope", scope: "workspace:publish" };
-const adsRead: ApiAccess = { kind: "scope", scope: "ads:read" };
-const adsPropose: ApiAccess = { kind: "scope", scope: "ads:propose" };
+const accessOfOperation = (
+  operation: JsonObject,
+  operationId: string
+): ApiAccess => {
+  const auth = textAt(operation, "x-peal-auth");
 
-/**
- * Keyed by OpenAPI `operationId`. Sources: `requireWorkspaceAccess` and `requireHuman*` in
- * `packages/domain`, and `requireWorkspace` in `PublicRestHandlers.ts`.
- */
-const accessByOperation = new Map<string, ApiAccess>([
-  ["Peal.AcceptInvitation", { kind: "session", who: "the invited person" }],
-  ["Peal.ApproveAdChange", owner],
-  ["Peal.CancelPost", write],
-  ["Peal.CancelSubscription", owner],
-  ["Peal.ChangeMemberRole", owner],
-  ["Peal.ConfigureAdAccountWrites", owner],
-  ["Peal.ConfigureQueueSlots", write],
-  ["Peal.ConfigureXGuardrail", owner],
-  ["Peal.ConnectAdAccount", owner],
-  ["Peal.ConnectSocialAccount", owner],
-  ["Peal.CreateConnectLink", owner],
-  ["Peal.CreatePost", write],
-  ["Peal.CreateReviewBatch", write],
-  ["Peal.CreateWorkspace", { kind: "session", who: "any signed-in person" }],
-  ["Peal.DeleteMediaAsset", write],
-  ["Peal.DisconnectAdAccount", owner],
-  ["Peal.DisconnectSocialAccount", owner],
-  ["Peal.EraseWorkspace", owner],
-  ["Peal.InviteMember", owner],
-  ["Peal.IssueApiKey", owner],
-  ["Peal.MarkMediaReady", write],
-  ["Peal.ProposeAdChange", adsPropose],
-  [
-    "Peal.RecordReviewDecision",
-    { kind: "session", who: "an owner, an approver, or a review-link visitor" },
-  ],
-  ["Peal.RegisterWebhookEndpoint", owner],
-  ["Peal.RejectAdChange", owner],
-  ["Peal.RemoveMember", owner],
-  ["Peal.RemovePaymentMethod", owner],
-  ["Peal.RenameWorkspace", owner],
-  ["Peal.ReserveMediaUpload", write],
-  ["Peal.ResumeSocialAccount", owner],
-  ["Peal.ReviewPost", { kind: "session", who: "an owner or an approver" }],
-  ["Peal.RevokeApiKey", owner],
-  ["Peal.RevokeConnectLink", owner],
-  ["Peal.RevokeInvitation", owner],
-  ["Peal.RevokeReviewBatch", write],
-  ["Peal.RevokeWebhookEndpoint", owner],
-  ["Peal.RollbackAdChange", owner],
-  ["Peal.SchedulePost", publish],
-  ["Peal.SetXAnalyticsOptIn", owner],
-  ["Peal.SubmitPostForReview", write],
-  ["Peal.UpdatePost", write],
-  ["Peal.WorkspaceAds.get", adsRead],
-  ["Peal.WorkspaceAds.watch", adsRead],
-  ["Peal.WorkspaceAnalytics.get", adsRead],
-  ["Peal.WorkspaceConnections.get", read],
-  ["Peal.WorkspaceConnections.watch", read],
-  ["Peal.WorkspaceEntitlements.get", read],
-  ["Peal.WorkspaceKeys.get", read],
-  ["Peal.WorkspaceMembers.get", read],
-  ["Peal.WorkspacePosts.get", read],
-  ["Peal.WorkspacePosts.watch", read],
-  ["Peal.WorkspaceOrganicAnalytics.get", read],
-  ["Peal.WorkspaceQueueSlots.get", read],
-  ["Peal.WorkspaceReviews.get", read],
-  ["Peal.WorkspaceWebhooks.get", write],
-  ["rest.abortMediaUpload", write],
-  ["rest.approveAdChangeSheet", owner],
-  ["rest.approvePost", { kind: "session", who: "an owner or an approver" }],
-  ["rest.completeMediaUpload", write],
-  ["rest.connectBlueskyAppPassword", write],
-  ["rest.createAdConnectSession", owner],
-  ["rest.createConnectSession", write],
-  ["rest.createProfile", write],
-  ["rest.disconnectAdConnection", owner],
-  ["rest.finalizeConnectSession", write],
-  ["rest.getAdChangeSheet", adsRead],
-  ["rest.getAnalyticsDelta", read],
-  ["rest.getCapabilities", { kind: "public" }],
-  ["rest.getConnectSession", read],
-  ["rest.getOrganicAccountAnalytics", read],
-  ["rest.getOrganicPostAnalytics", read],
-  ["rest.getPaidAdAnalytics", adsRead],
-  ["rest.getProfile", read],
-  ["rest.getUsage", read],
-  ["rest.ingestMediaFromUrl", write],
-  ["rest.initiateMediaUpload", write],
-  ["rest.listProfiles", read],
-  ["rest.proposeAdChangeSheet", adsPropose],
-  ["rest.rejectAdChangeSheet", owner],
-  ["rest.replayWebhookDelivery", write],
-  ["rest.resignMediaUploadParts", write],
-  ["rest.retryPostTarget", publish],
-  ["rest.rollbackAdChangeSheet", owner],
-  ["rest.sendTestWebhook", write],
-  ["rest.updateAdAccountSafety", owner],
-  ["rest.upsertProfileByExternalId", write],
-  ["rest.validatePost", read],
-]);
+  if (auth === "public") {
+    return { kind: "public" };
+  }
+
+  if (auth === "api-key-or-oauth") {
+    const [firstScope, ...restScopes] = listAt(
+      operation,
+      "x-peal-scopes"
+    ).filter(isText);
+
+    if (firstScope !== undefined) {
+      return { kind: "scope", scopes: [firstScope, ...restScopes] };
+    }
+  }
+
+  if (auth === "human-session") {
+    const who = textAt(operation, "x-peal-human-role");
+
+    if (who !== undefined) {
+      return { kind: "session", who };
+    }
+  }
+
+  throw new Error(
+    `Missing x-peal-auth metadata in openapi.json for operationId: ${operationId}`
+  );
+};
 
 const groupInfo: ReadonlyMap<
   string,
@@ -898,12 +828,7 @@ const buildEndpoint = (
   tools: SchemaTools
 ): ApiReferenceEndpoint => {
   const operationId = textAt(operation, "operationId") ?? "";
-
-  const access = requireListed(
-    accessByOperation,
-    operationId,
-    "accessByOperation"
-  );
+  const access = accessOfOperation(operation, operationId);
 
   const group = textAt(operation, "x-fern-sdk-group-name") ?? "";
   const info = requireListed(groupInfo, group, "groupInfo");
@@ -1038,9 +963,19 @@ const accessSentence = (access: ApiAccess): string => {
     return "No authentication needed.";
   }
 
-  return access.kind === "scope"
-    ? `Requires an API key or OAuth token with the \`${access.scope}\` scope.`
-    : `Only works in a signed-in browser session, by ${access.who}. API keys and agents can't call it.`;
+  if (access.kind === "scope") {
+    if (access.scopes.length === 1) {
+      return `Requires an API key or OAuth token with the \`${access.scopes[0]}\` scope.`;
+    }
+
+    const formattedScopes = access.scopes
+      .map((scope) => `\`${scope}\``)
+      .join(" and ");
+
+    return `Requires an API key or OAuth token with the ${formattedScopes} scopes.`;
+  }
+
+  return `Only works in a signed-in browser session, by ${access.who}. API keys and agents can't call it.`;
 };
 
 const paramTable = (title: string, rows: readonly ParamRow[]): string =>

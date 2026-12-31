@@ -3,6 +3,7 @@ title: Sync analytics
 description: Copy post, account, and ad results into your own database, and fetch only what changed.
 sources:
   - packages/shared/src/Analytics.ts
+  - packages/shared/src/AnalyticsTimeSeries.ts
   - packages/server/src/workers/MetricsSyncWorker.ts
   - packages/server/src/workers/SocialAccountPollingCadence.ts
 ---
@@ -70,11 +71,36 @@ To run it only when there's something new, subscribe to the `analytics.synced` [
 - [`analytics.listAccountMetrics`](/docs/api-reference/analytics/list-account-metrics) for followers and account totals
 - [`analytics.listPaidAdMetrics`](/docs/api-reference/analytics/list-paid-ad-metrics) for ads
 
+Each takes `from` and `to`, two days written as `YYYY-MM-DD`, to read only the rows in between.
+
+## Draw a chart
+
+[`analytics.getTimeSeries`](/docs/api-reference/analytics/get-time-series) adds the rows up by day, so you can draw a trend without copying anything. Ask for up to 90 days:
+
+<CodeGroup>
+
+```bash
+curl "https://api.peal.social/v1/analytics/timeseries?scope=organic&from=2026-12-01&to=2026-12-14" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+With `scope=organic`, each point is what posts gained that day, once for posts from Peal (`peal`) and once for the others (`native`). Add `origin` to get only one of them. YouTube is in `youtubePoints`, because its numbers can't be added to other networks' numbers.
+
+With `scope=paid`, each point is what one ad network did that day, in one list per currency under `spendByCurrency`. This scope needs `ads:read` as well as `workspace:read`. Add `adAccountId` to read one account.
+
+A day without rows has no point. A gain is `null` when no network reported the number, or when Peal has no earlier number to compare it with.
+
 ## What to expect in the data
 
 - **`null` isn't zero.** It means the network doesn't provide that number. Keep it as `null` in your database.
+- **A number can be older than its row.** When a network refuses part of a request, Peal keeps the last value it read for those numbers, and adds no row when it could read none.
+- **`postId` tells your posts apart.** It holds the ID of the Peal post, and is `null` for a post made outside Peal and for TikTok videos. `caption`, `permalink` and `publishedAt` describe the post on the network. Rows stored before Peal had these fields leave them out.
+- **`quotes` aren't part of `shares` on Threads.** Add the two if you want both. On X, quotes are counted in `shares` and `quotes` is `null`.
 - **`202` means not yet.** If you filter by an account you've just connected, its history may still be loading. `estimatedReadyInSeconds` tells you when to try again.
 - **Paused accounts add no new rows.** They start again when the account is resumed.
+- **Ad rows have the campaign's name in `campaignName`.** It's cut at 256 characters, and rows stored before Peal kept names leave it out. Match on `campaignId`, since a name can change.
 - **Ad rows need `ads:read`.** Without that scope, `paidAds` is empty and `paidAdsIncluded` is `false`.
 - **Peal doesn't keep rows forever.** They're deleted after 29 days for X and YouTube, and 90 days for the rest, or when the account is disconnected. The API doesn't tell you when a row is deleted. Check each network's rules on how long you may keep your own copy.
 - **Amounts** are in the ad account's currency and its smallest unit. `4250` with `USD` is $42.50.

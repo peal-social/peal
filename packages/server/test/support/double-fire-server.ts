@@ -94,6 +94,9 @@ const fakeBluesky = (request: HttpClientRequest.HttpClientRequest): FakeHttpRepl
       ]);
 };
 
+/** An ad change with this value gets no answer from the ad network. */
+export const UNANSWERED_VALUE = "unanswered";
+
 /** A person who owns one workspace, and the credentials they send. */
 export interface World {
   readonly apiKey: string;
@@ -115,7 +118,7 @@ export const startDoubleFireServer = (databaseUrl: string) =>
     const outbound: string[] = [];
     const published: string[] = [];
     const dnsTxt = new Map<string, readonly (readonly string[])[]>();
-    const adExecutor = makeAdExecutorMemory();
+    const adExecutor = makeAdExecutorMemory({ unansweredValue: UNANSWERED_VALUE });
     const payments = makePaymentProviderMemory();
 
     const answer = (

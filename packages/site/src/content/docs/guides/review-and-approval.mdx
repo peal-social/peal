@@ -4,6 +4,7 @@ description: Have a teammate approve posts in Peal, or send a client a link they
 sources:
   - packages/app/src/features/review/ExternalReviewView.ts
   - packages/app/src/features/review/PostVersions.ts
+  - packages/app/src/features/publish/ReviewBatches.ts
   - packages/domain/src/reviews/ReviewBatch.aggregate.ts
   - packages/server/src/http/PublicVisitorRoutes.ts
   - packages/server/src/mail/UserMail.ts
@@ -29,11 +30,11 @@ To give someone review rights without letting them edit, invite them as an [appr
 
 The link holds up to 100 posts: every post in review, then your drafts by date. If you have more, Peal tells you how many it included.
 
-They'll see each post with its media, and the text and settings for every account. They enter their name, then approve or request changes with a comment of up to 5,000 characters. No account needed, and it works on a phone.
+They'll see each post with its media, and the text and settings for every account. They enter their name, then approve or request changes with a comment of up to 5,000 characters. No account needed, and it works on a phone. When a client records a decision, workspace owners get an email with their feedback, and reloading the link returns the answers already recorded for the batch.
 
 If a post changes while your client has the page open, their answer isn't recorded. The page loads the new version and asks again. If other posts changed too, it asks about those again as well. A post that can't be loaded can't be answered.
 
-A link lasts 7 days. When every post has an answer, the batch is complete and closes. If you edit a post after your client answered, that answer no longer counts: the batch opens again for that post, and your client can answer on the same link until it expires. Copy the link when you create it: Peal shows it only until you reload the page. If you lose it, create a new one.
+A link lasts 7 days. When every post has an answer, the batch is complete and closes. If you edit a post after your client answered, that answer no longer counts: the batch opens again for that post, and your client can answer on the same link until it expires.
 
 <Screenshot
   name="review-batches"
@@ -47,9 +48,19 @@ A link lasts 7 days. When every post has an answer, the batch is complete and cl
   [webhook](/docs/developers/webhooks) says whether they approved each post.
 </Callout>
 
-## Create a link from the API
+### Read the answers
+
+Open the **Queue** tab in **Publish**. Under **Review links**, each link shows how many posts are approved, need changes, or still wait. Select one to read every answer, with the reviewer's name and comment. **Edited since review** marks an answer to an older version of the post.
+
+When a client asks for changes, their comment also shows under the post in the **List** tab until you edit it.
+
+To send the link again, select **Copy link**. It works until the link expires or you revoke it, for owners and editors.
+
+## Create and read links from the API
 
 [`reviews.createBatch`](/docs/api-reference/reviews/create-batch) returns the link as `reviewUrl`. Agents get the same reply. You choose when it expires, up to 30 days away. A page can show 2,000 different files at most, so split up a batch that has more.
+
+Read `WorkspaceReviews` for each batch's counts (`approvedCount`, `changesRequestedCount`, `decidedCount`), `postIds`, and bounded decision previews, or call `GET /api/workspaces/:workspaceId/review-batches/:reviewBatchId` for the full untruncated decisions and comments. While the batch is open and unexpired, callers with write access also receive the re-derived `reviewUrl`; once revoked or expired, `reviewUrl` is `null`.
 
 ## Revoke a link
 

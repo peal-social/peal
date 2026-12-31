@@ -240,7 +240,10 @@ describe("PR D: domain and REST webhook emitters", () => {
           Effect.succeed({
             applyAndVerify: Effect.fn(function* (args) {
               if (args.proposalId === AdChangeProposalId.make("prop_fail")) {
-                return yield* new AdExecutionError({ reason: "Meta API budget rejected" });
+                return yield* new AdExecutionError({
+                  nothingWritten: true,
+                  reason: "Meta API budget rejected",
+                });
               }
 
               return {
@@ -1295,6 +1298,7 @@ describe("PR D: domain and REST webhook emitters", () => {
             applyAndVerify: () =>
               Effect.fail(
                 new AdExecutionError({
+                  nothingWritten: true,
                   reason: `Upstream 401 ${bearerSecret} key=${secretToken} ?access_token=topsecret123 contact ${email} ${longSuffix}`,
                 }),
               ),

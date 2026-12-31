@@ -14,6 +14,7 @@ export const ANALYTICS_CONSENT_STORAGE_KEY = "peal:analytics-consent";
 export const ANALYTICS_NOTICE_VERSION = 1;
 export const ANALYTICS_CONSENT_VALID_DAYS = 180;
 const ANALYTICS_CONSENT_VALID_MS = ANALYTICS_CONSENT_VALID_DAYS * 24 * 60 * 60 * 1000;
+const PLAN_INTENT_STORAGE_KEY = "peal:plan-intent";
 const SESSION_USER_STORAGE_KEY = "peal:session:userId";
 const SESSION_WORKSPACE_STORAGE_KEY = "peal:session:workspaceId";
 const POSTHOG_STORAGE_PREFIX_RE = /^(?:ph_|__ph_)/u;
@@ -131,6 +132,21 @@ export const saveOnboardingRole = (
     safeRemoveItem(target, ONBOARDING_STORAGE_KEY);
   } else {
     safeSetItem(target, ONBOARDING_STORAGE_KEY, role);
+  }
+};
+
+/** The plan someone was signing up for in this tab, as stored. */
+export const readPlanIntent = (): string | null =>
+  safeGetItem(resolveSessionStorage(), PLAN_INTENT_STORAGE_KEY);
+
+/** Keeps the plan someone is signing up for until they are back in this tab. */
+export const savePlanIntent = (plan: string | null): void => {
+  const session = resolveSessionStorage();
+
+  if (plan === null) {
+    safeRemoveItem(session, PLAN_INTENT_STORAGE_KEY);
+  } else {
+    safeSetItem(session, PLAN_INTENT_STORAGE_KEY, plan);
   }
 };
 

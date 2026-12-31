@@ -90,14 +90,15 @@ const publishWith = (input: {
         xAnalyticsOptIn: false,
       });
       const mediaId = MediaAssetId.make("med_source");
+      const isYouTube = platform === "youtube";
       yield* store.saveMediaAsset({
         byteSize: 12,
-        contentType: "image/png",
+        contentType: isYouTube ? "video/mp4" : "image/png",
         createdAtIso: "2026-12-20T00:00:00.000Z",
-        fileName: "hero.png",
+        fileName: isYouTube ? "hero.mp4" : "hero.png",
         mediaAssetId: mediaId,
-        objectKey: `workspaces/${wsId}/media/med_source/hero.png`,
-        publicUrl: `${CDN_ORIGIN}/workspaces/${wsId}/media/med_source/hero.png`,
+        objectKey: `workspaces/${wsId}/media/med_source/${isYouTube ? "hero.mp4" : "hero.png"}`,
+        publicUrl: `${CDN_ORIGIN}/workspaces/${wsId}/media/med_source/${isYouTube ? "hero.mp4" : "hero.png"}`,
         workspaceId: wsId,
         ...input.asset,
       });
@@ -208,7 +209,7 @@ describe("publishing reads media from the workspace's own storage", () => {
           url: `${CDN_ORIGIN}/workspaces/ws_cover/media/med_cover/cover.jpg`,
         },
       ]);
-      expect(urls).toEqual([`${CDN_ORIGIN}/workspaces/ws_cover/media/med_source/hero.png`]);
+      expect(urls).toEqual([`${CDN_ORIGIN}/workspaces/ws_cover/media/med_source/hero.mp4`]);
     }).pipe(Effect.scoped),
   );
 

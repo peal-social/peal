@@ -1,5 +1,6 @@
 export * from "./Ads.ts";
 export * from "./Analytics.ts";
+export * from "./AnalyticsTimeSeries.ts";
 export * from "./CalendarDay.ts";
 export * from "./EmailAddress.ts";
 export * from "./Errors.ts";

@@ -210,7 +210,10 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         expect(fernSpecRaw).toContain('"x-fern-streaming"');
         expect(fernSpecRaw).toContain('"x-fern-global-headers"');
         expect(fernSpecRaw).toContain('"$ref": "#/components/schemas/CommandReceipt"');
-        expect(fernSpecRaw).not.toContain('"security": []');
+        // Only the public `/v1/capabilities` endpoint explicitly declares `"security": []`.
+        expect(fernSpecRaw.match(/"security": \[\]/gu)).toHaveLength(1);
+        expect(fernSpecRaw).toContain('"x-peal-auth": "human-session"');
+        expect(fernSpecRaw).toContain('"x-fern-ignore": true');
         expect(fernSpecRaw).not.toContain('"Infinity"');
 
         // DomainHttp.toHttpApi command + read-your-writes view round-trip
@@ -386,6 +389,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
 
         expect(names).not.toContain("Peal_ApproveAdChange_send");
         expect(names).not.toContain("Peal_RejectAdChange_send");
+        expect(names).not.toContain("Peal_ResolveAdChangeOutcome_send");
         expect(names).not.toContain("Peal_RollbackAdChange_send");
         expect(names).not.toContain("Peal_ConfigureAdAccountWrites_send");
         expect(names).not.toContain("Peal_EraseWorkspace_send");

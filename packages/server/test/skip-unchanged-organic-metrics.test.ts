@@ -1,333 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
-  ConnectSocialAccount,
-  CreateWorkspace,
   DisconnectSocialAccount,
   Forbidden,
   ForgetOrganicPostMetrics,
-  PealApi,
   PostMetricKey,
 } from "@peal/domain";
 import { OrganicPostMetricSnapshot } from "@peal/shared/Analytics";
-import { PostId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import type { SocialPlatform } from "@peal/shared/Platforms";
-import { TimeZone } from "@peal/shared/TimeZone";
-import * as Clock from "effect/Clock";
-import * as DateTime from "effect/DateTime";
+import { PostId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
-import * as Headers from "effect/http/Headers";
-import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
-import * as Redacted from "effect/Redacted";
-import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
-import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
-import type {
-  NativePostMetricRow,
-  SocialCredentials,
-  SocialPlatformAdapter,
-} from "../src/adapters/social/SocialAdapter.ts";
-import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
-import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
-import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
-import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
-import {
-  makeAdExecutorMemory,
-  makePealRuntimeInMemory,
-  makePublishDispatcherMemory,
-} from "../src/runtime/PealRuntime.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import type { NativePostMetricRow } from "../src/adapters/social/SocialAdapter.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
-
-const BASE_MS = Date.UTC(2026, 11, 25, 10, 0, 0);
-
-interface CapturedLogEntry {
-  readonly annotations: Readonly<Record<string, string>>;
-  readonly level: string;
-  readonly message: string;
-}
-
-const makeLogCapture = () => {
-  const entries: CapturedLogEntry[] = [];
-  const logger = Logger.make(({ fiber, logLevel, message }) => {
-    const normalizedAnnotations: Record<string, string> = {};
-    for (const [key, value] of Object.entries(fiber.getRef(References.CurrentLogAnnotations))) {
-      normalizedAnnotations[key] = String(value);
-    }
-
-    entries.push({
-      annotations: normalizedAnnotations,
-      level: logLevel,
-      message: Array.isArray(message) ? message.map(String).join(" ") : String(message),
-    });
-  });
-
-  return {
-    entries,
-    layer: Logger.layer([logger]),
-  };
-};
-
-const makeOrganicPost = (
-  externalPostId: string,
-  overrides: Partial<NativePostMetricRow> = {},
-): NativePostMetricRow => ({
-  avgWatchTimeMs: null,
-  clicks: null,
-  comments: 4,
-  completionRate: null,
-  externalPostId,
-  impressions: 120,
-  likes: 18,
-  permalink: `https://example.test/posts/${externalPostId}`,
-  platform: "instagram",
-  publishedAtIso: "2026-12-24T12:00:00.000Z",
-  reach: 95,
-  saves: 3,
-  shares: 2,
-  source: "native",
-  views: 210,
-  watchTimeMs: null,
-  ...overrides,
-});
-
-type FetchHandler = (input: {
-  readonly credentials: SocialCredentials;
-  readonly platform: SocialPlatform;
-}) => Effect.Effect<readonly NativePostMetricRow[], SocialAdapterError>;
-
-const makeHarness = (fetchNativePosts: FetchHandler) =>
-  Effect.gen(function* () {
-    const clock = yield* Clock.Clock;
-    yield* TestClock.setTime(BASE_MS);
-
-    const runtime = makePealRuntimeInMemory({ manual: true });
-    const payments = makePaymentProviderMemory();
-    const dispatcher = makePublishDispatcherMemory();
-    const adExec = makeAdExecutorMemory();
-
-    const socialRegistryLayer = Layer.succeed(SocialAdapterRegistry, {
-      all: [],
-      get: (platform): SocialPlatformAdapter => ({
-        fetchNativePosts: (credentials) => fetchNativePosts({ credentials, platform }),
-        platform,
-        publish: () =>
-          Effect.fail(
-            new SocialAdapterError({
-              kind: "pre_publish_error",
-              platform,
-              reason: "unused",
-            }),
-          ),
-        verifyLive: () =>
-          Effect.fail(
-            new SocialAdapterError({
-              kind: "verification_unconfirmed",
-              platform,
-              reason: "unused",
-            }),
-          ),
-      }),
-    });
-
-    const adRegistryLayer = Layer.succeed(AdAdapterRegistry, {
-      get: (network) => ({
-        applyAndVerify: () =>
-          Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
-        fetchCampaignSnapshots: () => Effect.succeed([]),
-        network,
-        readCampaignBudget: () =>
-          Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 0 }),
-        rollbackChange: () =>
-          Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
-      }),
-    });
-
-    const baseInfra = Layer.mergeAll(
-      ServerConfigTest({
-        apiUrl: "https://api.peal.example",
-        appUrl: "https://app.peal.example",
-        billingEnabled: false,
-      }),
-      OperationalStoreMemory,
-      PlatformStoreMemory,
-      MailerMemory,
-      PostHogServiceMemory,
-      MediaStorageMemory,
-      PublicHttpFake(() => ({ body: "{}", status: 200 })),
-      AuthServiceMemory,
-      socialRegistryLayer,
-      adRegistryLayer,
-      Layer.succeed(Clock.Clock, clock),
-    );
-    const vaultLayer = TokenVaultLive.pipe(Layer.provide(baseInfra));
-    const infraWithVault = Layer.mergeAll(baseInfra, vaultLayer);
-    const externals = Layer.mergeAll(
-      SessionLive,
-      ErasureCascadeLive,
-      ReconnectAlertsLive,
-      payments.layer,
-      dispatcher.layer,
-      adExec.layer,
-    ).pipe(Layer.provide(infraWithVault));
-    const fullLayer = Layer.mergeAll(
-      infraWithVault,
-      externals,
-      runtime.layer.pipe(Layer.provide(externals)),
-    );
-
-    const built = yield* Layer.build(fullLayer);
-    const sharedLayer = Layer.succeedContext(built);
-
-    const workspaceId = WorkspaceId.make("ws_skip_unchanged");
-    const ownerId = UserId.make("usr_skip_unchanged");
-
-    const { auth, opStore, peal, platformStore, vault } = yield* Effect.gen(function* () {
-      return {
-        auth: yield* AuthService,
-        opStore: yield* OperationalStore,
-        peal: yield* PealApi.Client,
-        platformStore: yield* PlatformStore,
-        vault: yield* TokenVault,
-      };
-    }).pipe(Effect.provide(sharedLayer));
-
-    yield* opStore.upsertMembership({
-      email: "owner@skip-unchanged.example",
-      mfaEnabled: true,
-      name: "Skip Unchanged Owner",
-      role: "owner",
-      userId: ownerId,
-      workspaceId,
-    });
-    yield* auth.registerSession({
-      secondFactor: true,
-      token: "tok_person_skip",
-      userId: ownerId,
-    });
-    yield* auth.registerSession({
-      role: "owner",
-      secondFactor: true,
-      token: "tok_owner_skip",
-      userId: ownerId,
-      workspaceId,
-    });
-
-    const personHeaders = Headers.fromInput({ authorization: "Bearer tok_person_skip" });
-    const ownerHeaders = Headers.fromInput({ authorization: "Bearer tok_owner_skip" });
-
-    yield* peal.CreateWorkspace(
-      new CreateWorkspace({
-        name: "Skip Unchanged Workspace",
-        ownerId,
-        slug: "skip-unchanged",
-        timeZone: TimeZone.make("UTC"),
-        workspaceId,
-      }),
-      { headers: personHeaders },
-    );
-    yield* runtime.control.drain;
-
-    const connectSocial = (accountId: string, platform: SocialPlatform) =>
-      Effect.gen(function* () {
-        const socialAccountId = SocialAccountId.make(accountId);
-        yield* peal.ConnectSocialAccount(
-          new ConnectSocialAccount({
-            displayName: `Account ${accountId}`,
-            externalAccountId: `ext_${accountId}`,
-            handle: `@${accountId}`,
-            loginKind: null,
-            platform,
-            socialAccountId,
-            tokenExpiresAt: null,
-            vaultRef: `vault/${accountId}`,
-            workspaceId,
-          }),
-          { headers: ownerHeaders },
-        );
-        yield* vault.storeSocialCredential({
-          accountRefId: accountId,
-          credentials: {
-            accessToken: Redacted.make(`tok_${accountId}`),
-            externalAccountId: `ext_${accountId}`,
-            handle: `@${accountId}`,
-          },
-          expiresAtMs: null,
-          platform,
-          refreshToken: null,
-          scopes: "read write",
-          workspaceId,
-          xAnalyticsOptIn: false,
-        });
-        yield* runtime.control.drain;
-
-        return socialAccountId;
-      });
-
-    return {
-      auth,
-      connectSocial,
-      drain: runtime.control.drain,
-      opStore,
-      ownerHeaders,
-      peal,
-      platformStore,
-      sharedLayer,
-      vault,
-      workspaceId,
-    };
-  });
-
-type RecordedOrganicCommand = Parameters<
-  (typeof PealApi.Client)["Service"]["RecordOrganicPostMetrics"]
->[0];
-
-const makePealSpy = (
-  peal: (typeof PealApi.Client)["Service"],
-  overrides?: {
-    readonly workspaceOrganicAnalyticsGet?: (typeof PealApi.Client)["Service"]["WorkspaceOrganicAnalytics"]["get"];
-  },
-) => {
-  const recordedCommands: RecordedOrganicCommand[] = [];
-  let organicViewReads = 0;
-
-  const layer = Layer.succeed(PealApi.Client, {
-    ...peal,
-    RecordOrganicPostMetrics: (command, options) => {
-      recordedCommands.push(command);
-
-      return peal.RecordOrganicPostMetrics(command, options);
-    },
-    WorkspaceOrganicAnalytics: {
-      ...peal.WorkspaceOrganicAnalytics,
-      get: (id, options) => {
-        organicViewReads += 1;
-
-        return overrides?.workspaceOrganicAnalyticsGet !== undefined
-          ? overrides.workspaceOrganicAnalyticsGet(id, options)
-          : peal.WorkspaceOrganicAnalytics.get(id, options);
-      },
-    },
-  });
-
-  return {
-    layer,
-    organicViewReads: () => organicViewReads,
-    recordedCommands,
-    reset: () => {
-      recordedCommands.length = 0;
-      organicViewReads = 0;
-    },
-  };
-};
+import {
+  makeLogCapture,
+  makeMetricsSyncHarness,
+  makeOrganicPost,
+  makePealSpy,
+} from "./support/metrics-sync-harness.ts";
 
 describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics sync", () => {
   it.effect(
@@ -349,7 +38,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
               }),
           );
 
-          const harness = yield* makeHarness(() => Effect.succeed(currentPosts));
+          const harness = yield* makeMetricsSyncHarness(() => Effect.succeed(currentPosts));
           const accountId = yield* harness.connectSocial("sa_ig_batch", "instagram");
           yield* harness.opStore.saveWebhookEndpoint({
             createdAtIso: "2026-12-25T09:00:00.000Z",
@@ -378,8 +67,17 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           });
           expect(initialWebhookJobs).toHaveLength(1);
 
-          // Sweep 2: exact same 10 posts (except snapshot-only `reach` changes on post 1)
-          // Domain commands must drop to 0, while snapshots & analytics.synced webhook still update.
+          // Sweep 2: the same 10 posts -> no commands
+          spy.reset();
+          const unchangedSummary = yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, spy.layer]));
+          yield* harness.drain;
+
+          expect(unchangedSummary.organicPostsSynced).toBe(10);
+          expect(spy.recordedCommands).toHaveLength(0);
+
+          // Only `reach` changes on post 1 -> 1 command, a new snapshot and a webhook
           spy.reset();
           currentPosts = currentPosts.map((post, index) =>
             index === 0 ? { ...post, reach: (post.reach ?? 0) + 50 } : post,
@@ -390,7 +88,9 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           yield* harness.drain;
 
           expect(summary2.organicPostsSynced).toBe(10);
-          expect(spy.recordedCommands).toHaveLength(0);
+          expect(spy.recordedCommands.map((command) => command.externalPostId)).toEqual([
+            "ig_post_1",
+          ]);
           expect(sweep1ViewReads).toBe(1);
           expect(spy.organicViewReads()).toBe(1);
 
@@ -441,7 +141,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
   );
 
   it.effect(
-    "normalizes counts via toDomainCount before comparing and sends a command when any comparable field differs",
+    "clamps counts before comparing and sends a command when any comparable field differs",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -456,7 +156,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
             views: 90,
           });
 
-          const harness = yield* makeHarness(() => Effect.succeed([currentPost]));
+          const harness = yield* makeMetricsSyncHarness(() => Effect.succeed([currentPost]));
           const accountId = yield* harness.connectSocial("sa_ig_norm", "instagram");
           const spy = makePealSpy(harness.peal);
 
@@ -466,14 +166,14 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           yield* harness.drain;
           expect(spy.recordedCommands).toHaveLength(1);
 
-          // Fractional, negative, and null inputs that clamp to the exact same domain counts must skip.
+          // Fractional and negative inputs that clamp to the same stored counts must skip.
           spy.reset();
           currentPost = makeOrganicPost("ig_norm_1", {
             clicks: null,
             comments: 4.9,
             impressions: -7,
             likes: 12.4,
-            saves: null,
+            saves: 0,
             shares: 2.8,
             source: "native",
             views: 90.2,
@@ -493,6 +193,15 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
             { shares: 3 },
             { views: 91 },
             { source: "peal" },
+            { views: null },
+            { views: 0 },
+            { clicks: 0 },
+            { quotes: 2 },
+            { reach: 96 },
+            { watchTimeMs: 4000 },
+            { caption: "Northstar launch" },
+            { permalink: "https://example.test/posts/moved" },
+            { publishedAtIso: "2026-12-24T12:00:01.000Z" },
           ];
 
           for (const mutation of mutations) {
@@ -507,36 +216,31 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
             expect(spy.recordedCommands).toHaveLength(1);
           }
 
-          // Existing view row with a mismatched platform, missing socialAccountId, or non-null postId must NOT skip.
+          // The stored row skips as it is, and never with one field of another value or missing.
           const metricKey = `${accountId}:ig_norm_1`;
-          const baseExisting = {
-            comments: 5,
-            impressions: 1,
-            likes: 13,
-            platform: "instagram" as const,
-            postId: null,
-            saves: 1,
-            shares: 3,
-            socialAccountId: accountId,
-            source: "peal" as const,
-            syncedAt: DateTime.makeUnsafe(BASE_MS),
-            views: 91,
-          };
+          const storedView = yield* harness.peal.WorkspaceOrganicAnalytics.get(
+            harness.workspaceId,
+            { headers: harness.ownerHeaders },
+          );
+          const storedRow = storedView?.organicPosts[metricKey];
+          if (storedRow === undefined) {
+            return yield* Effect.die("The synced post is not listed");
+          }
+          spy.reset();
+          yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, spy.layer]));
+          expect(spy.recordedCommands).toHaveLength(0);
 
+          const { publishedAt: _publishedAt, ...rowWithoutDate } = storedRow;
+          const { socialAccountId: _socialAccountId, ...rowWithoutAccount } = storedRow;
+          const { externalPostId: _externalPostId, ...rowWithoutExternalId } = storedRow;
           const mismatchedViewRows = [
-            { ...baseExisting, platform: "threads" as const },
-            { ...baseExisting, postId: PostId.make("post_existing_1") },
-            {
-              comments: baseExisting.comments,
-              impressions: baseExisting.impressions,
-              likes: baseExisting.likes,
-              platform: baseExisting.platform,
-              postId: baseExisting.postId,
-              saves: baseExisting.saves,
-              shares: baseExisting.shares,
-              source: baseExisting.source,
-              views: baseExisting.views,
-            },
+            { ...storedRow, platform: "threads" as const },
+            { ...storedRow, postId: PostId.make("post_existing_1") },
+            rowWithoutDate,
+            rowWithoutAccount,
+            rowWithoutExternalId,
           ];
 
           for (const row of mismatchedViewRows) {
@@ -558,7 +262,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
   );
 
   it.effect(
-    "never skips LinkedIn posts when post.clicks !== null (click-only updates and clicks=0 still record)",
+    "records a change of clicks alone, down to 0, and skips clicks that did not change",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -574,7 +278,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
             views: null,
           });
 
-          const harness = yield* makeHarness(() => Effect.succeed([currentPost]));
+          const harness = yield* makeMetricsSyncHarness(() => Effect.succeed([currentPost]));
           yield* harness.connectSocial("sa_li_clicks", "linkedin");
           const spy = makePealSpy(harness.peal);
 
@@ -586,7 +290,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           expect(spy.recordedCommands).toHaveLength(1);
           expect(spy.recordedCommands[0]?.clicks).toBe(41);
 
-          // Sweep 2: click-only change (41 -> 42), every field stored in WorkspaceOrganicAnalytics is identical
+          // Sweep 2: click-only change (41 -> 42)
           spy.reset();
           currentPost = { ...currentPost, clicks: 42 };
           const summary2 = yield* syncWorkspaceMetricsOnce({
@@ -598,7 +302,14 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           expect(spy.recordedCommands).toHaveLength(1);
           expect(spy.recordedCommands[0]?.clicks).toBe(42);
 
-          // Sweep 3: clicks = 0 (non-null) still sends RecordOrganicPostMetrics
+          // Same clicks -> skipped, now that the list holds them
+          spy.reset();
+          yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, spy.layer]));
+          expect(spy.recordedCommands).toHaveLength(0);
+
+          // Sweep 3: clicks = 0 is a number like any other
           spy.reset();
           currentPost = { ...currentPost, clicks: 0 };
           const summary3 = yield* syncWorkspaceMetricsOnce({
@@ -619,7 +330,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
       Effect.scoped(
         Effect.gen(function* () {
           const posts = [makeOrganicPost("ig_fallback_1"), makeOrganicPost("ig_fallback_2")];
-          const harness = yield* makeHarness(() => Effect.succeed(posts));
+          const harness = yield* makeMetricsSyncHarness(() => Effect.succeed(posts));
           yield* harness.connectSocial("sa_ig_fallback", "instagram");
 
           // Sweep 1: populate WorkspaceOrganicAnalytics
@@ -677,7 +388,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
       Effect.scoped(
         Effect.gen(function* () {
           const post = makeOrganicPost("ig_forgotten_1");
-          const harness = yield* makeHarness(() => Effect.succeed([post]));
+          const harness = yield* makeMetricsSyncHarness(() => Effect.succeed([post]));
           const accountId = yield* harness.connectSocial("sa_ig_forgotten", "instagram");
           const spy = makePealSpy(harness.peal);
 
@@ -740,7 +451,7 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           let disconnectEffect: Effect.Effect<void> = Effect.void;
           let postsToReturn: readonly NativePostMetricRow[] = [];
 
-          const harness = yield* makeHarness(() =>
+          const harness = yield* makeMetricsSyncHarness(() =>
             Effect.gen(function* () {
               if (disconnectMidFetch) {
                 yield* disconnectEffect;

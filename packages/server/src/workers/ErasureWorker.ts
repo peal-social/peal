@@ -26,6 +26,7 @@ import {
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT } from "../db/OperationalStoreDdl.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
@@ -470,15 +471,15 @@ type CascadeExecutionResult =
 
 /**
  * In-memory mode stores `PlatformStore` separately from `OperationalStore`, whereas
- * `OperationalStorePostgres.deleteWorkspaceData` purges all 18 operational + 9 platform tables
- * atomically inside one SQL transaction and returns `purgedTables: 27`.
+ * `OperationalStorePostgres.deleteWorkspaceData` purges the tables of both in one SQL transaction.
  */
 const purgePlatformStoreIfNeeded = (
   maybePlatformStore: Option.Option<PlatformStore["Service"]>,
   workspaceId: string,
   purgedTables: number,
 ): Effect.Effect<number, ErasureDeliveryFailed> =>
-  purgedTables >= 18 + PLATFORM_STORE_TABLE_COUNT || Option.isNone(maybePlatformStore)
+  purgedTables >= OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT + PLATFORM_STORE_TABLE_COUNT ||
+  Option.isNone(maybePlatformStore)
     ? Effect.succeed(purgedTables)
     : maybePlatformStore.value.deleteWorkspaceData(workspaceId).pipe(
         Effect.mapBoth({
@@ -788,7 +789,7 @@ const executeWorkspaceCascade = (input: {
  * 4. Better Auth workspace SSO providers, directory (SCIM) data & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
  * 6. PostHog person bulk deletion for all snapshotted workspace members
- * 7. All 18 `OperationalStore` + 9 `PlatformStore` tables (27 total) + post-purge external catch-up sweep,
+ * 7. All `OperationalStore` and `PlatformStore` tables + post-purge external catch-up sweep,
  *    and a job that deletes the files uploaded since, with addresses given out before the erasure
  *
  * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,

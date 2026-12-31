@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -397,11 +398,17 @@ export const pealAnalyticsSnapshots = pgTable(
     platformOrNetwork: text("platform_or_network").notNull(),
     profileId: text("profile_id"),
     scope: text("scope").notNull(), // "organic_post" | "organic_account" | "paid_ad"
+    snapshotDate: text("snapshot_date"),
     syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
     workspaceId: text("workspace_id").notNull(),
   },
   (table) => [
     uniqueIndex("uidx_peal_analytics_entity").on(table.workspaceId, table.scope, table.entityKey),
+    index("idx_peal_analytics_ws_scope_date").on(
+      table.workspaceId,
+      table.scope,
+      table.snapshotDate,
+    ),
   ],
 );
 

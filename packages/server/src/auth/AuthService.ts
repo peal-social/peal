@@ -179,6 +179,7 @@ export const AuthServiceMemory: Layer.Layer<AuthService> = Layer.effect(
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<AuthMemoryState>(emptyAuthState);
     const processSystemSecret = yield* makeProcessSystemSecret;
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
 
     const internalSystemHeaders: AuthServiceShape["internalSystemHeaders"] = (workerName) =>
       Effect.succeed(
@@ -337,6 +338,7 @@ export const AuthServiceMemory: Layer.Layer<AuthService> = Layer.effect(
       registerVisitorToken,
       resolveHeaders,
       revokeApiKey,
+      trustedProxyHeader: Option.isSome(maybeConfig) ? maybeConfig.value.trustProxyHeader : "none",
     };
   }),
 );
@@ -640,6 +642,9 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
         registerApiKey,
         resolveHeaders: resolveOncePerTurn(resolveHeadersUncached),
         revokeApiKey,
+        trustedProxyHeader: Option.isSome(maybeConfig)
+          ? maybeConfig.value.trustProxyHeader
+          : memory.trustedProxyHeader,
       };
     }),
   );

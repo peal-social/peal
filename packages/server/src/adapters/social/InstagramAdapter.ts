@@ -20,6 +20,7 @@ import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./
 import {
   SocialAdapterError,
   pollUntilReady,
+  readInsightRows,
   requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
@@ -116,22 +117,24 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       accessToken: credentials.accessToken,
     });
 
-    const mediaList = yield* listIGUserMedia({
-      fields: [
-        "id",
-        "media_type",
-        "permalink",
-        "shortcode",
-        "timestamp",
-        "like_count",
-        "comments_count",
-      ],
-      ig_user_id: credentials.externalAccountId,
-      limit,
-    }).pipe(
-      Effect.provide(credentialsLayer),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => ({ data: [] })),
+    const mediaList = yield* runDistilled(
+      "instagram",
+      credentialsLayer,
+      httpClient,
+      listIGUserMedia({
+        fields: [
+          "id",
+          "media_type",
+          "caption",
+          "permalink",
+          "shortcode",
+          "timestamp",
+          "like_count",
+          "comments_count",
+        ],
+        ig_user_id: credentials.externalAccountId,
+        limit,
+      }),
     );
 
     const items = mediaList.data ?? [];
@@ -148,20 +151,26 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
           }
 
           // Graph API v27.0: use unified `views`, never deprecated `impressions` / `plays` / `story_views`.
-          const insights = yield* listIGMediaInsights({
-            ig_media_id: mediaId,
-            metric: ["views", "reach", "saved", "shares"],
-          }).pipe(
-            Effect.provide(credentialsLayer),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.orElseSucceed(() => ({ data: [] })),
-          );
-          const metricRows = insights.data ?? [];
+          const { failedMetricFields, rows: metricRows } = yield* readInsightRows({
+            credentials: credentialsLayer,
+            httpClient,
+            metricFields: ["views", "reach", "saves", "shares"],
+            platform: "instagram",
+            request: Effect.map(
+              listIGMediaInsights({
+                ig_media_id: mediaId,
+                metric: ["views", "reach", "saved", "shares"],
+              }),
+              ({ data }) => data ?? [],
+            ),
+          });
 
           return {
+            caption: item.caption ?? null,
             clicks: null,
             comments: item.comments_count !== undefined ? Math.trunc(item.comments_count) : null,
             externalPostId: mediaId,
+            failedMetricFields,
             impressions: null,
             likes: item.like_count !== undefined ? Math.trunc(item.like_count) : null,
             permalink: resolveInstagramPermalink(mediaId, item),

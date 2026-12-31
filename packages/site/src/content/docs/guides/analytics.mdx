@@ -4,18 +4,28 @@ seoTitle: "Social analytics, refresh cadence, and CSV export"
 description: See how posts perform across networks, understand missing numbers, and export your data.
 sources:
   - "packages/app/src/features/analytics/*.ts"
+  - packages/app/src/state/AnalyticsTrend.ts
+  - packages/shared/src/AnalyticsTimeSeries.ts
   - packages/server/src/workers/MetricsSyncWorker.ts
   - packages/server/src/workers/SocialAccountPollingCadence.ts
   - packages/server/src/workers/DomainAnalyticsRetention.ts
 ---
 
-**Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Synced results don't record which posts came from Peal, so the **Peal** filter shows **No matching posts**. Select **Clear filter** to go back to **All**.
+**Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Switch to **Peal** to see only what you published here. TikTok videos stay under **Native**, because TikTok doesn't tell Peal which video a post became. If a filter shows **No matching posts**, select **Clear filter** to go back to **All**.
 
 <Screenshot
   name="analytics"
   height={800}
   alt="The Analytics page, with impressions, engagements, views, a trend chart, and YouTube metrics in their own card"
 />
+
+Each post shows the start of its text, the day it went out, and a link to it when the network gives one.
+
+## Read the daily trend
+
+The chart shows what your posts gained each day, with Peal posts next to native ones. Choose 7, 14, or 30 days, and select a metric above the chart to switch to it. It appears once Peal has two days of numbers.
+
+Networks report totals, so Peal works out a day's gain from the numbers it read before. A post that was already online when you connected the account starts counting the day after. The line has a gap on a day without a number to show.
 
 ## How fresh the numbers are
 
@@ -26,17 +36,17 @@ Peal checks each connected account on a schedule that depends on when it last po
 | Published or had a post in the last 24 hours | 30 minutes          |
 | No post in the last 24 hours                 | 2 hours             |
 
-A post published outside Peal on a quiet account can take up to 2 hours to show up. If a check fails, Peal retries on the next 30-minute run.
+A post published outside Peal on a quiet account can take up to 2 hours to show up. If a check fails, Peal retries on the next 30-minute run. When a network sends only part of the numbers, the others keep their last value until the next check.
 
 Story numbers stop after 24 hours, when the story disappears.
 
-The page lists up to 100 posts for each account. When an account has more, the ones whose numbers changed longest ago leave the page. Their daily history stays available [through the API](/docs/developers/sync-analytics).
+The page lists up to 100 posts for each account (25 most recent posts for X). When a non-X account has more than 100 posts, the ones whose numbers changed longest ago leave the page while their daily history stays available [through the API](/docs/developers/sync-analytics). For X, posts outside the 25-post window and their daily history are removed automatically.
 
 Networks also limit how long an app may store these numbers. Peal deletes daily history after 29 days for X and YouTube, and after 90 days for the others. Disconnecting an account deletes its history within an hour. A [paused account](/docs/guides/connect-accounts#resume-a-paused-account) collects no new numbers until you resume it.
 
 ## When a number is missing
 
-Networks don't all share the same stats. Bluesky doesn't report views, for instance. The app and the CSV show `0` for those, so a `0` can also mean "not available". The [metrics endpoints](/docs/developers/sync-analytics#what-to-expect-in-the-data) return `null` instead.
+Networks don't all share the same stats. Bluesky doesn't report views, for instance. The **Analytics** page shows a dash (—) for those and the CSV export leaves the cell empty, while [the API](/docs/developers/sync-analytics) returns `null`. A `0` always means nobody did it.
 
 X stats are off by default because X charges for them. [Turn on X analytics](/docs/guides/x-links-and-costs#x-analytics)
 
@@ -44,7 +54,7 @@ X stats are off by default because X charges for them. [Turn on X analytics](/do
 
 Ad results live in **Ads**, never in these totals. Adding the two together would count some people twice and make your posts look better than they are.
 
-When you have YouTube alongside other networks, YouTube Data API v3 metrics (views, likes, comments, shares, and video count) are shown in their own card and excluded from the combined non-YouTube summary totals.
+When you have YouTube alongside other networks, YouTube Data API v3 metrics (views, likes, comments, shares, and video count) are shown in their own card and excluded from the combined non-YouTube summary totals and the daily trend.
 
 ## Export
 

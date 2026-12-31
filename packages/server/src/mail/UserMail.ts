@@ -1,12 +1,12 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { mailAllowanceKey } from "../db/MailAllowanceKeys.ts";
 import type {
   MailAllowance,
   OperationalStoreError,
   OperationalStoreShape,
 } from "../db/OperationalStore.ts";
-import { sha256Hex } from "../db/OperationalStore.ts";
 
 /**
  * Mail of one sort that one free workspace, or one person across free workspaces, can trigger in a
@@ -28,7 +28,7 @@ const takeAllowances = (
     const allowances: readonly MailAllowance[] = yield* Effect.forEach(
       counters,
       ({ limit, name, of }) =>
-        Effect.map(sha256Hex(of), (hash) => ({ key: `${name}:${hash}`, limit })),
+        Effect.map(mailAllowanceKey({ name, subject: of }), (key) => ({ key, limit })),
       { concurrency: "unbounded" },
     );
     const nowMs = yield* Clock.currentTimeMillis;
@@ -60,7 +60,10 @@ export const sendMailOnce = <E, R>(
   send: Effect.Effect<boolean, E, R>,
 ): Effect.Effect<void, E, R> =>
   Effect.gen(function* () {
-    const allowance = { key: `mail:${yield* sha256Hex(mailKey)}`, limit: 1 };
+    const allowance = {
+      key: yield* mailAllowanceKey({ name: "mail", subject: mailKey }),
+      limit: 1,
+    };
     const nowMs = yield* Clock.currentTimeMillis;
     const isFirst = yield* store
       .takeMailAllowance([allowance], nowMs)
@@ -127,7 +130,7 @@ export const takeUserMail = (
   );
 
 /** What a mail to the owners of a workspace is about. */
-export type OwnerMailSort = "adApproval" | "connection" | "post";
+export type OwnerMailSort = "adApproval" | "connection" | "post" | "review";
 
 /**
  * Takes one place for a mail about a workspace to one of its owners, in the daily allowance of the

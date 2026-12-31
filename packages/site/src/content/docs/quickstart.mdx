@@ -3,6 +3,7 @@ title: Publish your first post
 description: Create a workspace, connect an account, and schedule a post in the Peal app.
 sources:
   - "packages/app/src/features/onboarding/*.ts"
+  - packages/app/src/app/PlanIntent.ts
   - packages/server/src/auth/EmailConfirmation.ts
 ---
 
@@ -15,6 +16,8 @@ You'll need an account on at least one supported network. Everything here works 
 ### Create your workspace
 
 Sign up at [app.peal.social](https://app.peal.social/signup) and open the link Peal mails you to confirm your address. The link works for an hour. If it has expired, sign in with your password and Peal mails you a new one. After ten in a day, you can get one an hour. If you open it in a different browser from the one you signed up in, Peal asks for your address and password first, even if that browser is signed in to another account. Then follow the setup steps. A workspace holds your accounts, posts, and teammates, so agencies usually make one per client.
+
+If you came from a paid plan on the pricing page, Peal opens that plan's checkout as soon as the workspace exists. Close it to start on Free.
 
 Peal shows every scheduled time in the workspace's timezone. It starts as your device's, and you can change it in **Settings > General**.
 

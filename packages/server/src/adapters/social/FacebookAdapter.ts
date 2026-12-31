@@ -1,4 +1,5 @@
 import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
+import type { PagePost } from "@distilled.cloud/meta-business/meta-business";
 import {
   createPageFeed,
   createPagePhotos,
@@ -16,7 +17,8 @@ import { uploadPageVideo } from "@distilled.cloud/meta-business/Upload";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import { pipe } from "effect/Function";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -24,7 +26,12 @@ import type {
   SocialMediaAttachment,
   SocialPlatformAdapter,
 } from "./SocialAdapter.ts";
-import { SocialAdapterError, runDistilled, runPrePublishDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  readInsightRows,
+  runDistilled,
+  runPrePublishDistilled,
+} from "./SocialAdapter.ts";
 
 interface FormatPublishInput {
   readonly creds: ReturnType<typeof MetaCredentials.fromAccessToken>;
@@ -331,6 +338,38 @@ const publishInFormat = (
   return format === "reel" ? publishReel(context, videoTitle) : publishFeed(context, videoTitle);
 };
 
+const SummarySchema = Schema.Struct({
+  summary: Schema.Struct({ total_count: Schema.Finite }),
+});
+
+const CommentsSummarySchema = Schema.Struct({
+  comments: SummarySchema,
+});
+
+const ReactionsSummarySchema = Schema.Struct({
+  reactions: SummarySchema,
+});
+
+/** The SDK's post type lacks both summaries, though Facebook sends them when asked. */
+const summaryCountOf = (post: PagePost, edge: "comments" | "reactions"): number | null => {
+  const maybeSummary =
+    edge === "comments"
+      ? Option.map(
+          Schema.decodeUnknownOption(CommentsSummarySchema)(post),
+          ({ comments }) => comments.summary.total_count,
+        )
+      : Option.map(
+          Schema.decodeUnknownOption(ReactionsSummarySchema)(post),
+          ({ reactions }) => reactions.summary.total_count,
+        );
+
+  return pipe(
+    maybeSummary,
+    Option.map((count) => Math.max(0, Math.trunc(count))),
+    Option.getOrNull,
+  );
+};
+
 /**
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
  * - Publishes native photos (`createPagePhotos`), multi-photo posts (`createPagePhotos` with `published: false` -> `createPageFeed` with `attached_media`), native videos (`createPageVideos`), and feed/link posts (`createPageFeed`)
@@ -347,14 +386,23 @@ export const makeFacebookAdapter = (
       accessToken: credentials.accessToken,
     });
 
-    const list = yield* listPagePublishedPosts({
-      fields: ["id", "permalink_url", "created_time", "shares"],
-      limit,
-      page_id: credentials.externalAccountId,
-    }).pipe(
-      Effect.provide(credentialsLayer),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => ({ data: [] })),
+    const list = yield* runDistilled(
+      "facebook",
+      credentialsLayer,
+      httpClient,
+      listPagePublishedPosts({
+        fields: [
+          "id",
+          "message",
+          "permalink_url",
+          "created_time",
+          "shares",
+          "reactions.summary(total_count).limit(0)",
+          "comments.summary(total_count).limit(0)",
+        ],
+        limit,
+        page_id: credentials.externalAccountId,
+      }),
     );
 
     const items = list.data ?? [];
@@ -371,15 +419,19 @@ export const makeFacebookAdapter = (
           }
 
           // Graph API v27.0: `post_media_view` & `post_total_media_view_unique` replaced purged `post_impressions`.
-          const insights = yield* listPagePostInsights({
-            metric: ["post_media_view", "post_total_media_view_unique"],
-            page_post_id: postId,
-          }).pipe(
-            Effect.provide(credentialsLayer),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.orElseSucceed(() => ({ data: [] })),
-          );
-          const metricRows = insights.data ?? [];
+          const { failedMetricFields, rows: metricRows } = yield* readInsightRows({
+            credentials: credentialsLayer,
+            httpClient,
+            metricFields: ["views", "reach", "clicks"],
+            platform: "facebook",
+            request: Effect.map(
+              listPagePostInsights({
+                metric: ["post_media_view", "post_total_media_view_unique", "post_clicks"],
+                page_post_id: postId,
+              }),
+              ({ data }) => data ?? [],
+            ),
+          });
           const pick = (name: string): number | null => {
             const value = metricRows.find((metric) => metric.name === name)?.values?.[0]?.value;
 
@@ -393,11 +445,13 @@ export const makeFacebookAdapter = (
               : null;
 
           return {
-            clicks: null,
-            comments: null,
+            caption: post.message ?? null,
+            clicks: pick("post_clicks"),
+            comments: summaryCountOf(post, "comments"),
             externalPostId: postId,
+            failedMetricFields,
             impressions: null,
-            likes: null,
+            likes: summaryCountOf(post, "reactions"),
             permalink: post.permalink_url ?? `https://www.facebook.com/${postId}`,
             platform: "facebook" as const,
             publishedAtIso: post.created_time ?? fallbackPublishedAtIso,

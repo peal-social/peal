@@ -1528,6 +1528,13 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             onSelectCalendarRange: () => ProbeMessage.Noop(),
             onSelectViewMode: () => ProbeMessage.Noop(),
             onToggleRowMenu: () => ProbeMessage.Noop(),
+            reviewBatchActions: {
+              onCopyLink: () => ProbeMessage.Noop(),
+              onOpenPost: () => ProbeMessage.Noop(),
+              onRetryDetail: () => ProbeMessage.Noop(),
+              onRevoke: () => ProbeMessage.Noop(),
+              onToggle: () => ProbeMessage.Noop(),
+            },
             openRowMenuId: null,
             platformFilter: "all",
             posts: [failedLivePost],

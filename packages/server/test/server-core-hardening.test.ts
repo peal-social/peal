@@ -2789,7 +2789,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         };
 
         const cleanupFiber = yield* Effect.forkChild(
-          cleanupDeletedUserOperationalData(flakyStore, userId),
+          cleanupDeletedUserOperationalData(flakyStore, { id: userId }),
         );
         yield* TestClock.adjust("2 seconds");
         yield* Fiber.join(cleanupFiber);

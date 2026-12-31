@@ -112,7 +112,10 @@ const apiReferenceNode = buildApiReferenceNode({
   headline: endpoint.summary,
   httpMethod: endpoint.method,
   origin,
-  scope: endpoint.access.kind === "scope" ? endpoint.access.scope : undefined,
+  scope:
+    endpoint.access.kind === "scope"
+      ? endpoint.access.scopes.join(" + ")
+      : undefined,
   url: canonicalUrl,
 });
 
@@ -170,7 +173,13 @@ const headings = [
         {endpoint.access.kind === "scope" && (
           <p>
             Your <a href="/docs/developers/authentication">API key</a> needs the{" "}
-            <code>{endpoint.access.scope}</code> scope.
+            {endpoint.access.scopes.map((scope, index) => (
+              <Fragment>
+                {index > 0 && " and "}
+                <code>{scope}</code>
+              </Fragment>
+            ))}{" "}
+            {endpoint.access.scopes.length === 1 ? "scope" : "scopes"}.
           </p>
         )}
         {endpoint.access.kind === "public" && (

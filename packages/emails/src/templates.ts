@@ -17,6 +17,7 @@ import type {
   AccountsPaused,
   AdChangePendingApproval,
   PostPublishFailed,
+  PostPublishWarnings,
   ReviewBatchReady,
 } from "./templates/publishing.ts";
 import {
@@ -24,8 +25,11 @@ import {
   accountsPaused,
   adChangePendingApproval,
   postPublishFailed,
+  postPublishWarnings,
   reviewBatchReady,
 } from "./templates/publishing.ts";
+import type { ReviewDecisionRecordedEmail } from "./templates/reviews.ts";
+import { reviewDecisionRecorded } from "./templates/reviews.ts";
 
 /** Every email Peal sends. Each `kind` has one template, in `templates/`. */
 export type PealEmail =
@@ -34,7 +38,9 @@ export type PealEmail =
   | AdChangePendingApproval
   | ContractWithdrawalAcknowledged
   | PostPublishFailed
+  | PostPublishWarnings
   | ReviewBatchReady
+  | ReviewDecisionRecordedEmail
   | SubscriptionCancellationConfirmed
   | SubscriptionContractConfirmed
   | VerifyEmail
@@ -62,8 +68,16 @@ const contentOf = (email: PealEmail, isPealCloud: boolean) => {
       return postPublishFailed(email);
     }
 
+    case "postPublishWarnings": {
+      return postPublishWarnings(email);
+    }
+
     case "reviewBatchReady": {
       return reviewBatchReady(email, isPealCloud);
+    }
+
+    case "reviewDecisionRecorded": {
+      return reviewDecisionRecorded(email);
     }
 
     case "subscriptionCancellationConfirmed": {

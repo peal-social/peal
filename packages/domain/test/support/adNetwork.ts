@@ -19,6 +19,7 @@ import {
   ApproveAdChange,
   ApproveAdChangeDecision,
   ProposeAdChange,
+  ResolveAdChangeOutcome,
   RollbackAdChange,
   RollbackAdChangeDecision,
 } from "../../src/ads/AdChangeProposal.aggregate.ts";
@@ -81,6 +82,8 @@ interface FakeCampaign {
 export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   const network = new Map<string, FakeCampaign>(Object.entries(campaigns));
   const applied: string[] = [];
+  /** The details each change ran with, where it had some. */
+  const specs: string[] = [];
   /**
    * `interrupt` stops the server right after a write, before anything records it, and
    * `interruptBefore` right before one. `refusals` is how many runs fail with nothing written, and
@@ -114,6 +117,9 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       applyAndVerify: (args) =>
         Effect.gen(function* () {
           applied.push(args.proposalId);
+          if (args.specJson !== undefined) {
+            specs.push(args.specJson);
+          }
           if (hooks.interruptBefore) {
             return yield* Effect.die("the server restarted");
           }
@@ -195,8 +201,10 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
 
           return {
             active: campaign.active,
+            budgetLevel: "campaign" as const,
             budgetRef: campaign.budgetRef ?? args.targetRef,
             dailyBudgetCents: campaign.dailyBudgetCents,
+            targetName: `Campaign ${args.targetRef}`,
           };
         }),
       rollbackChange: (args) =>
@@ -209,7 +217,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
           if (args.previousValueSnapshot.startsWith("delete:")) {
             network.delete(args.previousValueSnapshot.slice("delete:".length));
 
-            return { reverted: true };
+            return { liveVerifiedValue: "DELETED", reverted: true };
           }
           if (campaign === undefined) {
             return { reverted: true };
@@ -429,9 +437,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     readonly actor?: Actor;
     readonly currentValue?: string;
     readonly dailyBudgetCents: number;
+    /** What the proposer claims the change adds a day. */
+    readonly estimatedDailySpendDeltaCents?: number;
     readonly id: string;
     readonly kind: AdChangeKind;
     readonly proposedValue?: string;
+    readonly specJson?: string;
     readonly targetRef: string;
   }) =>
     Effect.gen(function* () {
@@ -443,7 +454,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
             adAccountId,
             campaignId: null,
             currentValue: input.currentValue ?? "unspecified",
-            estimatedDailySpendDeltaCents: 0,
+            estimatedDailySpendDeltaCents: input.estimatedDailySpendDeltaCents ?? 0,
             field: "campaign",
             kind: input.kind,
             linkedPostId: null,
@@ -452,6 +463,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
             proposedDailyBudgetCents: input.dailyBudgetCents,
             proposedValue: input.proposedValue ?? "Synthetic change",
             rationale: "Synthetic rationale",
+            ...(input.specJson !== undefined ? { specJson: input.specJson } : {}),
             targetRef: input.targetRef,
             workspaceId,
           }),
@@ -491,6 +503,31 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
         .pipe(as(actor), Effect.result);
 
       return Result.isFailure(outcome) ? outcome.failure._tag : null;
+    });
+
+  /** Says how a change ended. Returns the rejection's tag, or `null`. */
+  const resolve = (
+    proposalId: AdChangeProposalId,
+    answer: {
+      readonly actor?: Actor;
+      readonly outcome: "applied" | "notApplied";
+      readonly workspaceId?: WorkspaceId;
+    },
+  ) =>
+    Effect.gen(function* () {
+      const proposals = yield* AdChangeProposal;
+      const result = yield* proposals
+        .send(
+          new ResolveAdChangeOutcome({
+            outcome: answer.outcome,
+            proposalId,
+            workspaceId: answer.workspaceId ?? workspaceId,
+          }),
+        )
+        .pipe(as(answer.actor ?? owner), Effect.result);
+      yield* settle;
+
+      return Result.isFailure(result) ? result.failure._tag : null;
     });
 
   /** Proposes, approves with the proposed amount, and runs a change that must succeed. */
@@ -540,8 +577,10 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     outsidePeal,
     propose,
     readRunning,
+    resolve,
     rollback,
     settle,
+    specs,
     sync,
     view,
   };

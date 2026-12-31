@@ -124,6 +124,8 @@ Send several `parts`. On X, Bluesky, and Threads they become a thread. On Linked
 
 Call [`posts.schedule`](/docs/api-reference/posts/schedule) with a UTC time. To publish as soon as possible, use the current time.
 
+Peal checks every non-published target against the same platform text, media, follow-up, and option rules as `posts.validate`. If a target fails validation, `posts.schedule` refuses the request with `422` ([`PostValidationFailed`](/docs/developers/errors#postvalidationfailed)) and lists the `issues` before anything is scheduled.
+
 Peal publishes up to eight of a workspace's posts at the same time, and starts the next one when one ends. The Free workspaces one person created count as one workspace here. If you schedule many for the same minute, the last ones go out later.
 
 Large files go out one after the other. A post with a 100 MB video for several accounts reaches the first one right away and the others a little later. After two minutes, a post that still has accounts left waits for its next turn, so posts that are due meanwhile go out in between.
@@ -136,13 +138,15 @@ Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update)
 
 Read [`posts.get`](/docs/api-reference/posts/get), [listen for changes](/docs/developers/live-updates), or use a [webhook](/docs/developers/webhooks). The [status table](/docs/concepts#post-status) explains each value.
 
+Each target records its `status`, `permalink`, `platformPostId`, `failureReason`, and any non-fatal `warnings` (such as a failed first comment, a dropped thread reply, or a missing comment permission). When a post goes live with warnings, its status stays `published`, the warnings appear on the target and in `post.finished` webhooks, and Peal emails the workspace's owners.
+
 ## If the account is paused
 
 Peal pauses accounts when a workspace has more than its plan covers. A post that comes due on a paused account ends in `failed`. Resume the account in Peal, then retry the target. [How the limit works](/docs/plans-and-limits#when-your-plan-gets-smaller)
 
 ## Retry one network
 
-When a post ends in `partialFailure`, some targets are live. Fix the cause, then retry the one that failed:
+When a post ends in `partialFailure` or `failed`, fix the cause, then retry only the target that failed. Retrying one target leaves sibling failed targets as they are and keeps the post's original `scheduledAt` time:
 
 <CodeGroup>
 

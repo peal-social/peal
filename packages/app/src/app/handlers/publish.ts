@@ -2366,6 +2366,7 @@ export const publishHandlers = {
     }));
     const next = $.evolve({
       nextSeq: $.model.nextSeq + 1,
+      reviewBatchDetails: Record.remove($.model.reviewBatchDetails, reviewBatchId),
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, $.model.nextSeq, "Review link revoked", "info"),
     });

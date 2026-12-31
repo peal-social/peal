@@ -15,7 +15,7 @@ with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 | [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                                                                                               |
 | [`packages/sdk`](../packages/sdk)       | Fern SDK config ([`packages/sdk/fern/generators.yml`](../packages/sdk/fern/generators.yml), `org: peal`), OpenAPI 3.1 exporter, and contract suite generating external Apache-2.0 TypeScript & Python SDK repos |
 | [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                                                                                              |
-| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 18-tool Remote MCP, PostHog server capture                                                                   |
+| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 4 ads adapters, curated 18-tool Remote MCP, PostHog server capture                                                                   |
 | [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./icons`, `./ascii`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                                                             |
 | [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                                                                                        |
 | [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                                                                                               |
@@ -71,6 +71,9 @@ such a package, remove its patch, and run the tests to see whether the new versi
 
 - `@alchemy.run/domain`: a view added after a rewrite or a compaction removed the last events of an
   aggregate was never built, and the server kept trying at full speed. `emptied-logs.test.ts` covers it.
+- `@distilled.cloud/meta-business`: adds `creative_id` to `AdCreative`, which creating an ad from an
+  existing creative needs. It covers the types and `src`, which Bun runs, not the bundled `lib/*.js` that
+  Node would load. `platform-adapters-readiness.test.ts` covers it.
 - `z3-solver`: drops an Emscripten debug assertion in `getWasmTableEntry(funcPtr)`
   (`assert(wasmTable.get(funcPtr) == func, ...)`) that re-checks the Wasm function table on every
   indirect solver call and slows formal proofs by ~30%. `z3-solver` is pinned by `@alchemy.run/domain`;
@@ -89,15 +92,22 @@ stores, update both policies in `src/pages/legal` with it.
 
 ## Live Platform Connections
 
-`bun run test:live` reads the platform connections of a real workspace on staging and says which are
-broken, and which platforms have no account connected and so aren't checked. With `--publish` it also
-sends one real post to the Bluesky test account and reads it back from Bluesky. It posts nowhere else:
-the account is listed in `packages/e2e/src/check-live-connectors.ts`, and it only calls staging.
+`bun run test:live` defaults to `--read-only` mode against staging (`https://staging-api.peal.social`):
+it verifies health/readiness, `/v1/capabilities`, JSON `400` malformed-input handling, MCP protocol
+negotiation (`2025-11-25` and `2025-06-18`) with CORS headers, `/api/oauth/providers`, connected
+social and ad accounts, organic/paid analytics, and `/v1/analytics/timeseries`.
 
-It needs `PEAL_LIVE_API_KEY`, an API key of that workspace with `workspace:read`, `workspace:write`,
-and `workspace:publish`. An app deployment runs it after staging, with the secret of that name in the
-`staging` environment, and writes the report in the run's summary. A broken connection is a warning
-there: read it before you approve production.
+Mutating probes are strictly opt-in behind explicit flags:
+
+- `--publish --publish-target=<platform>:<handle>` (or `PEAL_LIVE_PUBLISH_TARGET`): sends one controlled post to an explicitly named staging sandbox account and reads it back.
+- `--ads-paused`: inspects paused Meta/Google ad accounts and change sheets in read-only mode (never activates live spend).
+- `--review`: creates a review batch on a draft post, submits an unauthenticated visitor decision over `/api/public/review/:token`, verifies owner readback, and revokes the batch and cancels the draft post on cleanup.
+- `--webhooks --webhook-endpoint=<endpointId>`: triggers a test delivery on an explicitly named webhook endpoint.
+
+It needs `PEAL_LIVE_API_KEY` (`workspace:read` and `ads:read` for read-only; `workspace:write` and
+`workspace:publish` as needed for opt-in flags). An app deployment runs it after staging, with the secret
+of that name in the `staging` environment, and writes the report in the run's summary. A broken
+connection is a warning there: read it before you approve production.
 
 ## Approvals & Releases
 

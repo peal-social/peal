@@ -229,6 +229,21 @@ export const formatDateTimeInZone = (
   return `${weekday}, ${month} ${String(parts.day)} · ${pad2(parts.hour)}:${pad2(parts.minute)}`;
 };
 
+/** A day as in "Dec 24, 2026", or nothing when there is no date. */
+export const formatDayInZone = (
+  utcOrIso: DateTime.Utc | string | null | undefined,
+  timeZone: string,
+): string => {
+  const utc = parseUtcDateTime(utcOrIso);
+  if (utc === null) {
+    return "";
+  }
+
+  const { day, month, year } = zonedPartsOfUtc(utc, timeZone);
+
+  return `${MONTH_SHORT_ABBRS[month - 1] ?? "Jan"} ${String(day)}, ${String(year)}`;
+};
+
 export const dayOfWeekInZone = (
   utcOrIso: DateTime.Utc | string | null | undefined,
   timeZone: string,

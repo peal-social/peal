@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -18,7 +19,13 @@ import {
   decodeAnalyticsChoice,
   encodeAnalyticsChoice,
 } from "../src/lib/analytics-choice.ts";
-import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
+import {
+  mcpToolCount,
+  planComparisonRows,
+  tearModelCount,
+  tlaSpecCount,
+  z3ProofSuiteCount,
+} from "../src/lib/marketing-data.ts";
 import { pricingMarkdown } from "../src/lib/pricing-markdown.ts";
 import {
   classifyDocsSearchSection,
@@ -219,7 +226,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         if (rate.monthlyPriceUsdCents > 0) {
           expect(card.ctaLabel).toContain(expectedPrice);
           expect(card.ctaHref).toBe(
-            `https://app.peal.social/onboarding/welcome?plan=${card.tier}`
+            `https://app.peal.social/signup?plan=${card.tier}`
           );
         }
       }
@@ -1158,7 +1165,6 @@ describe("@peal/site documentation and marketing invariants", () => {
       "pages_read_engagement",
       "pages_manage_posts",
       "pages_manage_engagement",
-      "pages_read_user_content",
       "read_insights",
     ]) {
       expect(descriptorsSource).toContain(fbScope);
@@ -1167,6 +1173,7 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(descriptorsSource).not.toContain("pages_read_user_engagement");
     expect(privacySource).not.toContain("pages_read_user_engagement");
+    expect(privacySource).not.toContain("pages_read_user_content");
     expect(privacySource).toContain("Facebook permissions we request");
     expect(youtubeSource).toContain("youtube.force-ssl");
 
@@ -1739,7 +1746,132 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(pricingText).toContain("$29 a month excl. tax");
       expect(pricingText).toContain("$49 a month excl. tax");
       expect(pricingText).toContain("$99 a month excl. tax");
-      expect(pricingText).toContain("Self-hosted, $0 forever");
+      expect(pricingText).toContain("Self-host for free");
+    }
+  });
+
+  it("keeps formal verification counts, well-known trust/agent discovery assets, commercial license CTA, and MCP count aligned with source", () => {
+    const z3Files = readdirSync(
+      path.join(repoRoot, "packages/domain/prove")
+    ).filter((file) => file.endsWith(".prove.test.ts"));
+
+    const tlaFiles = readdirSync(
+      path.join(repoRoot, "packages/server/tla")
+    ).filter((file) => file.endsWith(".tla.ts"));
+
+    const tearFiles = readdirSync(
+      path.join(repoRoot, "packages/server/test")
+    ).filter((file) => file.endsWith(".tear.ts"));
+
+    expect(z3Files).toHaveLength(z3ProofSuiteCount);
+    expect(tlaFiles).toHaveLength(tlaSpecCount);
+    expect(tearFiles).toHaveLength(tearModelCount);
+
+    const securityTxt = readRepo(
+      "packages/site/public/.well-known/security.txt"
+    );
+
+    expect(securityTxt).toContain("Contact: mailto:security@peal.social");
+    expect(securityTxt).toContain("Policy: https://peal.social/legal/security");
+    expect(securityTxt).toContain(
+      "Canonical: https://peal.social/.well-known/security.txt"
+    );
+    expect(securityTxt).toContain("Preferred-Languages:");
+
+    const expiresMatch = /^Expires:\s*(?<iso>.+)$/mu.exec(securityTxt);
+
+    expect(expiresMatch?.groups?.["iso"]).toBeTruthy();
+    expect(Number.isNaN(Date.parse(expiresMatch?.groups?.["iso"] ?? ""))).toBe(
+      false
+    );
+
+    const AgentSkillsIndexSchema = Schema.Struct({
+      skills: Schema.Array(
+        Schema.Struct({
+          digest: Schema.String,
+          license: Schema.String,
+          mcpEndpoint: Schema.String,
+          name: Schema.String,
+          openApiUrl: Schema.String,
+          references: Schema.Array(
+            Schema.Struct({
+              digest: Schema.String,
+              name: Schema.String,
+              url: Schema.String,
+            })
+          ),
+          repository: Schema.String,
+          url: Schema.String,
+        })
+      ),
+    });
+
+    const agentSkillsRaw = readRepo(
+      "packages/site/public/.well-known/agent-skills/index.json"
+    );
+
+    const agentSkills = Schema.decodeUnknownSync(
+      Schema.fromJsonString(AgentSkillsIndexSchema)
+    )(agentSkillsRaw);
+
+    expect(agentSkills.skills).toHaveLength(1);
+    const [pealSkill] = agentSkills.skills;
+
+    expect(pealSkill).toBeDefined();
+
+    if (pealSkill !== undefined) {
+      const sha256Of = (relPath: string): string =>
+        `sha256:${createHash("sha256").update(readRepo(relPath)).digest("hex")}`;
+
+      expect(pealSkill.name).toBe("peal");
+      expect(pealSkill.license).toBe("Apache-2.0");
+      expect(pealSkill.mcpEndpoint).toBe("https://api.peal.social/api/mcp");
+      expect(pealSkill.openApiUrl).toBe("https://api.peal.social/openapi.json");
+      expect(pealSkill.url).toBe("https://peal.social/SKILL.md");
+      expect(pealSkill.digest).toBe(
+        sha256Of("packages/skills/skills/peal/SKILL.md")
+      );
+
+      for (const reference of pealSkill.references) {
+        expect(reference.digest).toBe(
+          sha256Of(
+            `packages/skills/skills/peal/references/${reference.name}.md`
+          )
+        );
+      }
+    }
+
+    const commercialMailto =
+      "mailto:hello@peal.social?subject=Commercial%20License";
+
+    expect(readRepo("packages/site/src/pages/legal/security.astro")).toContain(
+      commercialMailto
+    );
+    expect(
+      readRepo("packages/site/src/components/header/navigation.ts")
+    ).toContain("https://app.peal.social/demo");
+
+    for (const relPath of [
+      "PRODUCT.md",
+      ".github/DEVELOPMENT.md",
+      "packages/server/package.json",
+      "packages/skills/.claude-plugin/plugin.json",
+      "packages/skills/.cursor-plugin/plugin.json",
+    ]) {
+      const content = readRepo(relPath);
+
+      expect(content, relPath).not.toMatch(/17[- ]tool|17 curated|17 MCP/u);
+    }
+
+    if (existsSync(path.join(siteRoot, "dist/index.html"))) {
+      expect(
+        existsSync(path.join(siteRoot, "dist/.well-known/security.txt"))
+      ).toBe(true);
+      expect(
+        existsSync(
+          path.join(siteRoot, "dist/.well-known/agent-skills/index.json")
+        )
+      ).toBe(true);
     }
   });
 });

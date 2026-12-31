@@ -400,6 +400,8 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
               onDismissBoostPrompt: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onRejectProposal: () => ProbeMessage.Noop(),
+              onChangeBoostDraft: () => ProbeMessage.Noop(),
+              onResolveOutcome: () => ProbeMessage.Noop(),
               onRollbackProposal: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),

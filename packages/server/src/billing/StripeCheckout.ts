@@ -19,8 +19,6 @@ import {
 /** The audit entry that names the Checkout session Peal opened last for a workspace. */
 export const CHECKOUT_STARTED_ACTION = "billing.checkout_started";
 
-const AUDIT_EVENTS_READ = 500;
-
 const decodeCheckoutMetadata = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ sessionId: Schema.String })),
 );
@@ -30,8 +28,7 @@ const findLatestCheckout = (
 ): Effect.Effect<string | null, OperationalStoreError, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
-    const events = yield* store.listAuditEvents(workspaceId, AUDIT_EVENTS_READ);
-    const latest = events.find((event) => event.action === CHECKOUT_STARTED_ACTION);
+    const [latest] = yield* store.listAuditEventsByAction(workspaceId, [CHECKOUT_STARTED_ACTION]);
 
     return latest === undefined
       ? null

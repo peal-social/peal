@@ -106,7 +106,7 @@ describe("a change that is delivered again after it ran", () => {
       yield* world.deliverAgain(proposalId);
 
       expect(world.applied).toEqual([proposalId]);
-      expect((yield* world.view).proposals[proposalId]?.status).toBe("failed");
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("outcomeUnknown");
       yield* expectCommitted(world, 15_000);
 
       yield* world.configure({});
@@ -126,7 +126,7 @@ describe("a change that is delivered again after it ran", () => {
       yield* world.deliverAgain(proposalId);
 
       expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(14_000);
-      expect((yield* world.view).proposals[proposalId]?.status).toBe("failed");
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("outcomeUnknown");
       yield* expectLimited(world, "prop_next", 21_000);
     }).pipe(Effect.provide(world.layer));
   });

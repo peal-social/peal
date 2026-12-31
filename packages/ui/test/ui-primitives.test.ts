@@ -739,6 +739,65 @@ describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, an
       }),
   );
 
+  it.effect("pealAreaChart leaves a gap where a value isn't known, and keeps its controls", () =>
+    Effect.gen(function* () {
+      const Harness = Html.component({
+        message: SimpleMessage,
+        model: Schema.Null,
+        name: "ChartGapHarness",
+      }).make({
+        init: () => null,
+        update: {
+          Closed: () => null,
+
+          Noop: () => null,
+
+          SelectedFile: () => null,
+
+          SelectedTab: () => null,
+        },
+        view: (h) => {
+          const shared = {
+            onHoverPoint: () => SimpleMessage.Noop(),
+            onSelectRange: () => SimpleMessage.Noop(),
+            points: [
+              { label: "Dec 10", primary: 4 },
+              { label: "Dec 11", primary: 8 },
+              { label: "Dec 12", primary: null },
+              { label: "Dec 13", primary: 0 },
+            ],
+            primaryLabel: "Peal",
+            tabs: [{ id: "views", label: "Views", onSelect: SimpleMessage.Noop(), value: "12" }],
+            title: "Views",
+          };
+
+          return h.div.children(
+            pealAreaChart(h, { ...shared, idPrefix: "gap" }),
+            pealAreaChart(h, {
+              ...shared,
+              idPrefix: "empty",
+              placeholder: h.p("Nothing to draw yet"),
+            }),
+          );
+        },
+      });
+
+      const { html } = yield* HtmlServer.renderToHtml(Harness, {});
+      const [drawn, empty] = html.split("Nothing to draw yet");
+      assert.isDefined(drawn);
+      assert.isDefined(empty);
+
+      const line = /<path[^>]* d="([^"]*)"[^>]*stroke-width="2"/u.exec(drawn);
+      // Two days, a gap, then a day on its own.
+      assert.strictEqual(line?.[1]?.match(/M/gu)?.length, 2);
+      assert.include(html, 'aria-label="Dec 12: Peal —"');
+      assert.include(html, 'aria-label="Dec 13: Peal 0"');
+      assert.notInclude(html, "empty-grad-primary");
+      assert.strictEqual(html.match(/aria-label="Chart time range"/gu)?.length, 2);
+      assert.strictEqual(html.match(/role="tab"/gu)?.length, 2);
+    }),
+  );
+
   it.effect(
     "pealEmptyState uses h2, pealAreaChart includes secondary series in aria-label, and cascade fixes hold",
     () =>

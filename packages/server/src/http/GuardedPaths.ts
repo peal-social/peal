@@ -4,7 +4,7 @@ import * as FindMyWay from "effect/http/FindMyWay";
 export type GuardedPath = "mcp" | "rest" | "rpc";
 
 /** The parts whose requests are also counted (`RequestLimits.ts`): `live` is a read that stays open. */
-export type LimitedPath = GuardedPath | "live" | "saml" | "visitor";
+export type LimitedPath = GuardedPath | "auth" | "live" | "visitor";
 
 // `HttpRouter` matches with this same matcher and these same defaults: it ignores letter case,
 // repeated slashes and percent-encoding, and ends the path at `;`. Reading the path any other way
@@ -14,7 +14,8 @@ limitedPaths.all("/api/mcp", "mcp");
 limitedPaths.all("/rpc", "rpc");
 limitedPaths.all("/v1/*", "rest");
 limitedPaths.all("/v1/:name/:key/watch", "live");
-limitedPaths.all("/api/auth/sso/saml2/sp/acs/:provider", "saml");
+limitedPaths.all("/api/auth", "auth");
+limitedPaths.all("/api/auth/*", "auth");
 limitedPaths.all("/api/public/:kind/:token", "visitor");
 limitedPaths.all("/api/public/:kind/:token/*", "visitor");
 
@@ -43,7 +44,7 @@ export const guardedPathOf = (method: string, requestUrl: string): GuardedPath |
     return "rest";
   }
 
-  return path === "saml" || path === "visitor" ? undefined : path;
+  return path === "auth" || path === "visitor" ? undefined : path;
 };
 
 /**

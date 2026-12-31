@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { SignInCheckUnavailable } from "@peal/domain";
-import { PostTargetId, SocialAccountId } from "@peal/shared/Ids";
+import { ApiKeyId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -866,6 +866,327 @@ describe("the size of a review page", () => {
           getMediaAsset: originalGet,
           listMediaAssetsByIds: originalListByIds,
         });
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("owner readback, public reload decisions, re-copy URL and owner decision emails", () => {
+  const ReviewDecisionDetail = Schema.Struct({
+    comment: Schema.NullOr(Schema.String),
+    decidedAt: Schema.String,
+    decision: Schema.Literals(["approved", "changesRequested"]),
+    postId: Schema.String,
+    reviewerName: Schema.String,
+    revision: Schema.Int,
+  });
+
+  const PublicBatchWithDecisions = Schema.Struct({
+    decisions: Schema.Record(Schema.String, ReviewDecisionDetail),
+    posts: Schema.Array(
+      Schema.Struct({
+        contentDigest: Schema.optional(Schema.String),
+        postId: Schema.String,
+      }),
+    ),
+    reviewBatchId: Schema.String,
+  });
+
+  const OwnerReviewBatchDetail = Schema.Struct({
+    approvedCount: Schema.Int,
+    changesRequestedCount: Schema.Int,
+    createdAt: Schema.NullOr(Schema.String),
+    decidedCount: Schema.Int,
+    decisions: Schema.Record(Schema.String, ReviewDecisionDetail),
+    expiresAt: Schema.String,
+    postCount: Schema.Int,
+    postIds: Schema.Array(Schema.String),
+    reviewBatchId: Schema.String,
+    reviewUrl: Schema.NullOr(Schema.String),
+    revoked: Schema.Boolean,
+    status: Schema.Literals(["open", "completed", "revoked"]),
+    title: Schema.String,
+    workspaceId: Schema.String,
+  });
+
+  const WorkspaceReviewsSnapshot = Schema.Struct({
+    batches: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        approvedCount: Schema.optional(Schema.Int),
+        changesRequestedCount: Schema.optional(Schema.Int),
+        createdAt: Schema.optional(Schema.String),
+        decidedCount: Schema.Int,
+        decisions: Schema.optional(
+          Schema.Record(
+            Schema.String,
+            Schema.Struct({
+              commentPreview: Schema.NullOr(Schema.String),
+              commentTruncated: Schema.optional(Schema.Boolean),
+              decidedAt: Schema.String,
+              decision: Schema.Literals(["approved", "changesRequested"]),
+              reviewerName: Schema.String,
+              revision: Schema.optional(Schema.Int),
+            }),
+          ),
+        ),
+        postCount: Schema.Int,
+        postIds: Schema.optional(Schema.Array(Schema.String)),
+        status: Schema.String,
+        title: Schema.String,
+      }),
+    ),
+  });
+
+  it.live(
+    "returns saved decisions on reload, bounded WorkspaceReviews, full owner readback with working reviewUrl, accurate revision counts, and idempotent owner emails",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* makeReviewServer();
+        yield* server.createPost("post_a", { text: "Launch announcement copy" });
+        yield* server.createPost("post_b", { text: "Follow-up thread copy" });
+
+        const otherWorkspaceId = WorkspaceId.make("ws_other_review");
+        yield* server.auth.registerSession({
+          email: "outsider@other.example",
+          role: "owner",
+          secondFactor: true,
+          token: "outsider_token",
+          userId: UserId.make("usr_outsider"),
+          workspaceId: otherWorkspaceId,
+        });
+        yield* server.auth.registerApiKey({
+          apiKeyId: ApiKeyId.make("key_read_only"),
+          revoked: false,
+          role: "editor",
+          scopes: ["workspace:read"],
+          secret: "readonly_key_token",
+          userId: UserId.make("usr_editor_ro"),
+          workspaceId: reviewWorkspaceId,
+        });
+
+        const batch = yield* shareBatch(server, ["post_a", "post_b"]);
+        const initialPage = yield* server.request(`/api/public/review/${batch.token}`);
+        expect(initialPage.status).toBe(200);
+        const parsedInitial = yield* decodeJson(PublicBatchWithDecisions, initialPage.text);
+        expect(parsedInitial.decisions).toEqual({});
+
+        const digestA =
+          parsedInitial.posts.find((post) => post.postId === "post_a")?.contentDigest ?? "";
+        const longFeedback = `Swap hero image to v2 <script>alert(1)</script> https://evil.example/phish ${"detail ".repeat(40)}`;
+
+        // 1. Visitor submits changesRequested with long feedback and hostile markup.
+        const firstSubmission = yield* server.request(
+          `/api/public/review/${batch.token}/decisions`,
+          {
+            body: {
+              comment: longFeedback,
+              contentDigest: digestA,
+              decision: "changesRequested",
+              postId: "post_a",
+              reviewerName: "<b>Claire Client</b>",
+            },
+          },
+        );
+        expect(firstSubmission.status).toBe(200);
+
+        // Submitting the identical decision a second time must be idempotent (no duplicate email).
+        const duplicateSubmission = yield* server.request(
+          `/api/public/review/${batch.token}/decisions`,
+          {
+            body: {
+              comment: longFeedback,
+              contentDigest: digestA,
+              decision: "changesRequested",
+              postId: "post_a",
+              reviewerName: "<b>Claire Client</b>",
+            },
+          },
+        );
+        expect(duplicateSubmission.status).toBe(200);
+
+        // 2. Reloading GET /api/public/review/:token returns the saved decision and comment.
+        const reloadedPage = yield* server.request(`/api/public/review/${batch.token}`);
+        expect(reloadedPage.status).toBe(200);
+        const parsedReload = yield* decodeJson(PublicBatchWithDecisions, reloadedPage.text);
+        expect(parsedReload.decisions["post_a"]).toMatchObject({
+          comment: longFeedback,
+          decision: "changesRequested",
+          postId: "post_a",
+          reviewerName: "<b>Claire Client</b>",
+          revision: 0,
+        });
+        expect(parsedReload.decisions["post_b"]).toBeUndefined();
+
+        // 3. GET /v1/WorkspaceReviews/:wsId exposes bounded decisions, counts, and postIds.
+        const viewResponse = yield* server
+          .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+          .pipe(
+            untilViewsCaughtUp(
+              (response) =>
+                response.status === 200 &&
+                response.text.includes('"changesRequestedCount":1') &&
+                response.text.includes("Swap hero image to v2"),
+            ),
+          );
+        const view = yield* decodeJson(WorkspaceReviewsSnapshot, viewResponse.text);
+        const projectedBatch = view.batches[batch.reviewBatchId];
+        expect(projectedBatch).toBeDefined();
+        expect(projectedBatch?.approvedCount).toBe(0);
+        expect(projectedBatch?.changesRequestedCount).toBe(1);
+        expect(projectedBatch?.decidedCount).toBe(1);
+        expect(projectedBatch?.postIds).toEqual(["post_a", "post_b"]);
+        expect(projectedBatch?.createdAt).toBeDefined();
+        expect(projectedBatch?.decisions?.["post_a"]?.commentPreview).toHaveLength(240);
+        expect(projectedBatch?.decisions?.["post_a"]?.commentTruncated).toBe(true);
+        expect(projectedBatch?.decisions?.["post_a"]?.decision).toBe("changesRequested");
+
+        // 4. Tier-2 GET /api/workspaces/:wsId/review-batches/:batchId authorization + readback.
+        const detailPath = `/api/workspaces/${reviewWorkspaceId}/review-batches/${batch.reviewBatchId}`;
+        expect((yield* server.request(detailPath)).status).toBe(401);
+        expect((yield* server.request(detailPath, undefined, "outsider_token")).status).toBe(403);
+        expect(
+          (yield* server.request(
+            `/api/workspaces/${otherWorkspaceId}/review-batches/${batch.reviewBatchId}`,
+            undefined,
+            "outsider_token",
+          )).status,
+        ).toBe(404);
+
+        // Read-only viewer gets full decisions, but reviewUrl is null (requires workspace:write).
+        const readOnlyDetailResponse = yield* server.request(
+          detailPath,
+          undefined,
+          "readonly_key_token",
+        );
+        expect(readOnlyDetailResponse.status).toBe(200);
+        const readOnlyDetail = yield* decodeJson(
+          OwnerReviewBatchDetail,
+          readOnlyDetailResponse.text,
+        );
+        expect(readOnlyDetail.decisions["post_a"]?.comment).toBe(longFeedback);
+        expect(readOnlyDetail.reviewUrl).toBeNull();
+
+        // Owner gets full untruncated comment + working re-derived reviewUrl (non-cacheable).
+        const ownerDetailResponse = yield* server.request(detailPath, undefined, "owner_token");
+        expect(ownerDetailResponse.status).toBe(200);
+        expect(ownerDetailResponse.headers.get("cache-control")).toBe("no-store");
+        const ownerDetail = yield* decodeJson(OwnerReviewBatchDetail, ownerDetailResponse.text);
+        expect(ownerDetail).toMatchObject({
+          approvedCount: 0,
+          changesRequestedCount: 1,
+          decidedCount: 1,
+          postCount: 2,
+          postIds: ["post_a", "post_b"],
+          reviewBatchId: batch.reviewBatchId,
+          revoked: false,
+          status: "open",
+          workspaceId: reviewWorkspaceId,
+        });
+        expect(ownerDetail.createdAt).not.toBeNull();
+        expect(ownerDetail.decisions["post_a"]?.comment).toBe(longFeedback);
+        expect(ownerDetail.reviewUrl).toBe(`https://app.peal.example/review/${batch.token}`);
+        const derivedToken = ownerDetail.reviewUrl?.split("/review/")[1] ?? "";
+        expect((yield* server.request(`/api/public/review/${derivedToken}`)).status).toBe(200);
+
+        // 5. Owner received exactly one reviewDecisionRecorded email with escaped feedback.
+        const sentAfterFirst = (yield* server.mailer.getSentEmails).filter(
+          (mail) => mail.email.kind === "reviewDecisionRecorded",
+        );
+        expect(sentAfterFirst).toHaveLength(1);
+        const [firstMail] = sentAfterFirst;
+        expect(firstMail?.rendered.html).not.toContain("<script>");
+        expect(firstMail?.rendered.html).not.toContain("<b>Claire Client</b>");
+        expect(`${firstMail?.rendered.html ?? ""}${firstMail?.rendered.text ?? ""}`).not.toContain(
+          "evil.example",
+        );
+        expect(firstMail?.rendered.text).toContain("Swap hero image to v2");
+        expect(firstMail?.rendered.text).toContain("Changes requested");
+
+        // 6. Revising post_a from changesRequested -> approved keeps approvedCount=1, changesRequestedCount=0.
+        const revisedSubmission = yield* server.request(
+          `/api/public/review/${batch.token}/decisions`,
+          {
+            body: {
+              comment: "Approved after review",
+              contentDigest: digestA,
+              decision: "approved",
+              postId: "post_a",
+              reviewerName: "Claire Client",
+            },
+          },
+        );
+        expect(revisedSubmission.status).toBe(200);
+
+        const viewAfterRevisionResponse = yield* server
+          .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+          .pipe(
+            untilViewsCaughtUp(
+              (response) =>
+                response.status === 200 &&
+                response.text.includes('"approvedCount":1') &&
+                response.text.includes('"changesRequestedCount":0'),
+            ),
+          );
+        const viewAfterRevision = yield* decodeJson(
+          WorkspaceReviewsSnapshot,
+          viewAfterRevisionResponse.text,
+        );
+        expect(viewAfterRevision.batches[batch.reviewBatchId]).toMatchObject({
+          approvedCount: 1,
+          changesRequestedCount: 0,
+          decidedCount: 1,
+        });
+        expect(viewAfterRevision.batches[batch.reviewBatchId]?.decisions?.["post_a"]).toMatchObject(
+          {
+            commentPreview: "Approved after review",
+            decision: "approved",
+            reviewerName: "Claire Client",
+            revision: 0,
+          },
+        );
+
+        const ownerAfterRevision = yield* decodeJson(
+          OwnerReviewBatchDetail,
+          (yield* server.request(detailPath, undefined, "owner_token")).text,
+        );
+        expect(ownerAfterRevision.approvedCount).toBe(1);
+        expect(ownerAfterRevision.changesRequestedCount).toBe(0);
+        expect(ownerAfterRevision.decidedCount).toBe(1);
+
+        // 6b. An internal owner recording a decision (tokenDigest: null) does NOT send a client email.
+        const emailsBeforeOwnerDecision = (yield* server.mailer.getSentEmails).length;
+        const internalDecisionResponse = yield* server.v1("RecordReviewDecision", {
+          input: {
+            comment: "Internal sign-off",
+            decision: "approved",
+            postId: "post_b",
+            reviewBatchId: batch.reviewBatchId,
+            reviewerName: "Workspace Owner",
+            revision: 0,
+            tokenDigest: null,
+          },
+          token: "owner_token",
+        });
+        expect(internalDecisionResponse.status).toBe(200);
+        expect((yield* server.mailer.getSentEmails).length).toBe(emailsBeforeOwnerDecision);
+
+        // 7. Revoking the batch flips revoked=true and reviewUrl=null.
+        const revokedResponse = yield* server.v1("RevokeReviewBatch", {
+          input: {
+            reviewBatchId: batch.reviewBatchId,
+            workspaceId: reviewWorkspaceId,
+          },
+          token: "owner_token",
+        });
+        expect(revokedResponse.status).toBe(200);
+
+        const ownerAfterRevoke = yield* decodeJson(
+          OwnerReviewBatchDetail,
+          (yield* server.request(detailPath, undefined, "owner_token")).text,
+        );
+        expect(ownerAfterRevoke.revoked).toBe(true);
+        expect(ownerAfterRevoke.reviewUrl).toBeNull();
+        expect((yield* server.request(`/api/public/review/${batch.token}`)).status).toBe(404);
       }).pipe(Effect.scoped),
   );
 });

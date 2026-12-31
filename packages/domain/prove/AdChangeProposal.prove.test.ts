@@ -32,6 +32,7 @@ describe("AdChangeProposal formal SMT proofs (Prove)", () => {
               "RecordAdChangeCurrentBudget",
               "MarkAdChangeRolledBack",
               "MarkAdChangeRollbackFailed",
+              "ResolveAdChangeOutcome",
             ],
           ),
         ).toEqual([]);

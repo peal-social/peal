@@ -109,7 +109,7 @@ An agent uses the `Peal_ProposeAdChange_send` tool. From your own code, use the 
 We didn't want safety to depend on a well-written prompt, so these rules live on the server:
 
 - **Agents can't approve.** There is no approval tool in the MCP server. If an agent calls the API with its key instead, it gets `403 HumanSessionRequired`. The same goes for rejecting a change, rolling one back, or raising a limit.
-- **New accounts are read-only.** An owner has to set a daily cap and a monthly ceiling, then turn on **Allow changes**. Until then, nobody can change the account through Peal.
+- **New accounts are read-only.** An owner has to set a per-target daily budget cap and an account-wide monthly ceiling, then turn on **Allow changes**. Until then, nobody can change the account through Peal.
 - **Limits apply to owners too.** Peal checks both limits when an owner approves. If the change adds spend past either one, the approval fails.
 
 <Callout tone="ai" title="When you reject a change">

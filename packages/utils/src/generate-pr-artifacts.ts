@@ -112,6 +112,7 @@ const GatesListSchema = Schema.Array(GateResultSchema);
 const humanOnlyExcludedMcpCommands = [
   "ApproveAdChange",
   "RejectAdChange",
+  "ResolveAdChangeOutcome",
   "RollbackAdChange",
   "ConfigureAdAccountWrites",
   "EraseWorkspace",

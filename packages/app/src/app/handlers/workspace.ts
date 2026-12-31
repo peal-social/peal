@@ -52,6 +52,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { isPaidPlan, needsPreCheckoutConfirmation, paidPlanOfRoute } from "../PlanIntent.ts";
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
@@ -289,18 +290,6 @@ const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =
     ),
   );
 
-const isPaidTier = (tier: PlanTier): tier is "pro" | "agency" | "scale" =>
-  tier === "pro" || tier === "agency" || tier === "scale";
-
-const needsPreCheckoutConfirmation = (
-  model: Pick<AppModel, "isDemoMode" | "serverBillingEnabled" | "snapshot">,
-  tier: PlanTier,
-): tier is "pro" | "agency" | "scale" =>
-  isPaidTier(tier) &&
-  model.serverBillingEnabled === true &&
-  !model.isDemoMode &&
-  activeWorkspaceOf(model.snapshot).planTier === "free";
-
 /** Starts Stripe Checkout or a cancellation. In the demo it switches the plan on the spot. */
 const changePlan = <
   Tag extends
@@ -327,7 +316,7 @@ const changePlan = <
   const workspace = activeWorkspaceOf($.model.snapshot);
 
   if (isLiveMutating($.model)) {
-    if (isPaidTier(tier)) {
+    if (isPaidPlan(tier)) {
       return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
         StartBillingCheckoutCommand.make({
           ...(termsAcceptedVersion !== undefined ? { termsAcceptedVersion } : {}),
@@ -1030,11 +1019,18 @@ export const workspaceHandlers = {
     groupAppWorkspace(workspace.id, workspace.planTier);
 
     const createdDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+    // Someone who came to buy a plan goes on to pay for it, not to an empty Free workspace.
+    const plan = paidPlanOfRoute($.model.route);
+    const nextPage =
+      plan === null
+        ? AppNavigation.WorkspaceIndex.replace({ params: { workspace: address } })
+        : AppNavigation.SettingsBilling.replace({ params: { workspace: address } });
 
     return $.evolve({
       ...resetListWindowsPatch,
       acctDefaultWorkspaceDraft: address,
       activeModal: "none" as const,
+      checkoutIntent: plan,
       composerBaselineDraft: createdDraft,
       composerDraft: createdDraft,
       modalSubmitting: false,
@@ -1055,9 +1051,7 @@ export const workspaceHandlers = {
       toasts: appendToast($.model.toasts, seq, `Workspace "${workspace.name}" created`, "success"),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(workspace),
-    }).run(
-      AppNavigation.WorkspaceIndex.replace({ params: { workspace: address } }).pipe(Command.asNoop),
-    );
+    }).run(nextPage.pipe(Command.asNoop));
   },
 
   RemovedMember: ($: AppUpdate<"RemovedMember">, { memberId }: AppMsg<"RemovedMember">) => {

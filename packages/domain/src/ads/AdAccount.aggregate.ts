@@ -15,11 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import {
-  requireHumanOwner,
-  requireSystem,
-  requireWorkspaceAccess,
-} from "../shared/Authorization.ts";
+import { requireHumanOwner, requireSystem } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
@@ -43,12 +39,23 @@ export class AdSpendCeilingExceeded extends Domain.Rejection("AdSpendCeilingExce
   proposedDailyBudgetCents: AdCents,
 }) {}
 
+/**
+ * The manager account and the conversion action of a Google Ads account. Empty when there is none,
+ * and in events from before they were kept.
+ */
+const GoogleAdsDetail = Schema.String.check(Schema.isMaxLength(1000)).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed("")),
+  Schema.withConstructorDefault(Effect.succeed("")),
+);
+
 export class AdAccountConnected extends Domain.Event("AdAccountConnected", {
   adAccountId: AdAccountId,
   currency: Schema.optionalKey(Iso4217Currency),
   defaultAttributionWindow: AttributionWindow,
+  defaultConversionAction: GoogleAdsDetail,
   displayName: Schema.NonEmptyString,
   externalAccountId: Schema.NonEmptyString,
+  loginCustomerId: GoogleAdsDetail,
   network: AdNetwork,
   vaultRef: Schema.NonEmptyString,
   workspaceId: WorkspaceId,
@@ -148,14 +155,16 @@ export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
     adAccountId: AdAccountId,
     currency: Schema.optionalKey(Iso4217Currency),
     defaultAttributionWindow: AttributionWindow,
+    defaultConversionAction: GoogleAdsDetail,
     displayName: AdAccountTextInput,
     externalAccountId: AdAccountTextInput,
+    loginCustomerId: GoogleAdsDetail,
     network: AdNetwork,
     vaultRef: AdAccountTextInput,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, WorkspaceListFull],
+  rejects: [Forbidden, HumanSessionRequired, WorkspaceListFull],
   reply: { adAccountId: AdAccountId },
 }) {}
 
@@ -376,14 +385,13 @@ export const ownDailyBudgetOf = (
  */
 export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): number => {
   const own = account.committedTargetBudgets.find((entry) => entry.targetRef === targetRef);
-  const reported =
-    account.runningBudgets.find((entry) => entry.targetRef === targetRef)?.dailyBudgetCents ?? 0;
-
-  if (own === undefined) {
-    return reported;
+  if (own?.confirmed === true) {
+    return own.dailyBudgetCents;
   }
 
-  return own.confirmed ? own.dailyBudgetCents : higherDailyBudget(own.dailyBudgetCents, reported);
+  const reported = account.runningBudgets.find((entry) => entry.targetRef === targetRef);
+
+  return higherDailyBudget(own?.dailyBudgetCents ?? 0, reported?.dailyBudgetCents ?? 0);
 };
 
 /**
@@ -909,8 +917,10 @@ export const AdAccountState = Schema.Union([
     currency: Schema.optionalKey(Iso4217Currency),
     currentMonthSpendCents: AdCents,
     defaultAttributionWindow: AttributionWindow,
+    defaultConversionAction: GoogleAdsDetail,
     displayName: Schema.NonEmptyString,
     externalAccountId: Schema.NonEmptyString,
+    loginCustomerId: GoogleAdsDetail,
     network: AdNetwork,
     recentBudgetChanges: Schema.Array(RecentBudgetChange).pipe(
       Schema.withDecodingDefaultKey(Effect.succeed([])),
@@ -1087,7 +1097,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       ];
     }),
     ConnectAdAccount: Effect.fn(function* (state, command) {
-      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
+      yield* requireHumanOwner(command.workspaceId, "connect an ad account");
 
       if (state._tag === "Connected" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
@@ -1095,18 +1105,9 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         });
       }
 
-      return [
-        new AdAccountConnected({
-          adAccountId: command.adAccountId,
-          ...(command.currency !== undefined ? { currency: command.currency } : {}),
-          defaultAttributionWindow: command.defaultAttributionWindow,
-          displayName: command.displayName,
-          externalAccountId: command.externalAccountId,
-          network: command.network,
-          vaultRef: command.vaultRef,
-          workspaceId: command.workspaceId,
-        }),
-      ];
+      const connection: { readonly [K in keyof ConnectAdAccount]: ConnectAdAccount[K] } = command;
+
+      return [new AdAccountConnected({ ...connection, _tag: "AdAccountConnected" })];
     }),
     DisconnectAdAccount: Effect.fn(function* (state, command) {
       yield* requireHumanOwner(command.workspaceId, "disconnect an ad account");
@@ -1377,8 +1378,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         _tag: "Connected" as const,
         adAccountId: event.adAccountId,
         defaultAttributionWindow: event.defaultAttributionWindow,
+        defaultConversionAction: event.defaultConversionAction,
         displayName: event.displayName,
         externalAccountId: event.externalAccountId,
+        loginCustomerId: event.loginCustomerId,
         network: event.network,
         status: "connectedReadOnly" as const,
         vaultRef: event.vaultRef,
@@ -1524,8 +1527,8 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
 /**
  * Removes what the ad network told Peal about a disconnected ad account: every synced spend
- * total, its name, and its external ID. The connection record itself stays, so past Change
- * Sheets keep a valid reference. Only run it on an account whose status is `disconnected`, and send
+ * total, its name, its external and manager account IDs, and its conversion action. The connection
+ * record itself stays, so past Change Sheets keep a valid reference. Only run it on an account whose status is `disconnected`, and send
  * `RecordAdAccountCleanup` afterwards: the PostgreSQL runtime keeps no log in `WorkspaceAds`, so
  * the list doesn't follow by itself.
  */
@@ -1533,7 +1536,9 @@ export class ScrubDisconnectedAdAccount extends Domain.Rewrite("ScrubDisconnecte
   events: {
     AdAccountConnected: (event) =>
       event.displayName === cleanedUpAdAccountName &&
-      event.externalAccountId === cleanedUpExternalAccountId
+      event.externalAccountId === cleanedUpExternalAccountId &&
+      event.loginCustomerId === "" &&
+      event.defaultConversionAction === ""
         ? event
         : new AdAccountConnected({
             adAccountId: event.adAccountId,

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { maxListedAdProposals, PealApi, SignInCheckUnavailable } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  maxListedAdProposals,
+  PealApi,
+  SignInCheckUnavailable,
+} from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
@@ -36,7 +41,9 @@ const SheetEnvelope = Schema.Struct({
     currency: Schema.String,
     currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Finite),
     currentValue: Schema.String,
+    failureReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
     id: Schema.String,
+    lastRollbackError: Schema.optionalKey(Schema.NullOr(Schema.String)),
     proposedBy: Schema.String,
     proposedByCredentialId: Schema.NullOr(Schema.String),
     proposedByKind: Schema.String,
@@ -139,7 +146,10 @@ const makeHarness = () =>
       workspaceId: WorkspaceId.make("ws_elsewhere"),
     });
 
-    const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 10_000 });
+    const executor = makeAdExecutorMemory({
+      currentDailyBudgetCents: 10_000,
+      unansweredValue: "unanswered",
+    });
     const runtime = makePealRuntimeInMemory();
     const infra = Layer.mergeAll(
       Layer.succeed(AuthService, auth),
@@ -222,22 +232,25 @@ const withHarness = async (
 ): Promise<void> => {
   const harness = await Effect.runPromise(makeHarness());
   try {
-    const connected = await harness.call("/v1/ConnectAdAccount", {
-      body: {
-        input: {
-          adAccountId: "ad_approval",
-          currency: "EUR",
-          defaultAttributionWindow: "7d_click",
-          displayName: "Synthetic Ads",
-          externalAccountId: "act_approval",
-          network: "meta",
-          vaultRef: "vault:ad_approval",
-          workspaceId,
-        },
-      },
-      token: OWNER,
-    });
-    expect(connected.status).toBe(200);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const auth = yield* AuthService;
+        const peal = yield* PealApi.Client;
+        yield* peal.ConnectAdAccount(
+          new ConnectAdAccount({
+            adAccountId: AdAccountId.make("ad_approval"),
+            currency: "EUR",
+            defaultAttributionWindow: "7d_click",
+            displayName: "Synthetic Ads",
+            externalAccountId: "act_approval",
+            network: "meta",
+            vaultRef: "vault:ad_approval",
+            workspaceId,
+          }),
+          { headers: yield* auth.internalSystemHeaders("ad-change-approval-test") },
+        );
+      }).pipe(Effect.provide(harness.services)),
+    );
     if (options?.unread !== true) {
       await Effect.runPromise(
         syncIdleAdAccount(workspaceId, AdAccountId.make("ad_approval")).pipe(
@@ -297,6 +310,25 @@ const proposeSheet = (
     method: "POST",
     token: PROPOSE_ONLY,
   });
+
+const frenchBoost = {
+  campaignName: "Launch post",
+  dsaBeneficiary: "Northwind",
+  dsaPayor: "Northwind",
+  durationDays: 7,
+  endTimeIso: "2027-01-12T09:00:00.000Z",
+  platform: "facebook",
+  platformAccountId: "111",
+  platformPostId: "222",
+  startTimeIso: "2027-01-05T09:00:00.000Z",
+  targeting: { ageMax: 65, ageMin: 18, countries: ["FR"] },
+};
+
+/** What everyone reads about `frenchBoost`, whatever its proposer wrote. */
+const shownBoost = "Launch post (FR; ages 18-65; 7 days; for Northwind; paid by Northwind)";
+
+const proposeBoost = (harness: Harness, boostSpec: Schema.JsonObject) =>
+  proposeSheet(harness, { boostSpec, kind: "boostOrganicPost", targetRef: "111_222" });
 
 const readSheet = async (response: Response) =>
   Schema.decodeUnknownSync(SheetEnvelope)(await response.json()).data;
@@ -480,6 +512,86 @@ describe("ad change approval over HTTP", () => {
       expect(JSON.stringify(approvals[0]?.email)).not.toContain("€6/day");
     }));
 
+  test("a boost shows its audience, and needs a payer in the EU", () =>
+    withHarness(async (harness) => {
+      const { dsaPayor: _, ...unpaid } = frenchBoost;
+      const unnamed = await proposeBoost(harness, unpaid);
+      expect(unnamed.status).toBe(400);
+      const { id, proposedValue } = await readSheet(await proposeBoost(harness, frenchBoost));
+      expect(proposedValue).toBe(shownBoost);
+      const read = await harness.call(`/v1/ads/change-sheets/${id}`, {
+        method: "GET",
+        token: OWNER,
+      });
+      expect((await readSheet(read)).proposedValue).toBe(shownBoost);
+      const sent = await Effect.runPromise(harness.mailer.getSentEmails);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.email).toMatchObject({
+        kind: "adChangePendingApproval",
+        writtenValue: shownBoost,
+      });
+
+      const mismatched = await proposeSheet(harness, {
+        boostSpec: frenchBoost,
+        kind: "boostOrganicPost",
+        targetRef: "999_888",
+      });
+      expect(mismatched.status).toBe(400);
+
+      const withoutSpec = await readSheet(
+        await proposeSheet(harness, {
+          kind: "boostOrganicPost",
+          proposedValue: "France-only test",
+          targetRef: "111_222",
+        }),
+      );
+      expect(withoutSpec.proposedValue).toBe("France-only test (US; ages 18-65; until paused)");
+      const withoutSpecRead = await readSheet(
+        await harness.call(`/v1/ads/change-sheets/${withoutSpec.id}`, {
+          method: "GET",
+          token: OWNER,
+        }),
+      );
+      expect(withoutSpecRead.proposedValue).toBe("France-only test (US; ages 18-65; until paused)");
+    }));
+
+  test("only an owner in person settles an unknown outcome, and everyone reads why", () =>
+    withHarness(async (harness) => {
+      await configure(harness);
+      const { id } = await readSheet(await proposeSheet(harness, { proposedValue: "unanswered" }));
+      await waitForCurrentBudget(harness.handler, { changeSheetUrl: sheetUrl(id), token: OWNER });
+      await harness.call(`/v1/ads/change-sheets/${id}/approve`, {
+        body: { expectedDailyBudgetMinorUnits: 14_000 },
+        token: OWNER,
+      });
+      const waitFor = async (status: string) => {
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          const sheet = await readSheet(
+            await harness.call(`/v1/ads/change-sheets/${id}`, { method: "GET", token: OWNER }),
+          );
+          if (sheet.status === status) {
+            return sheet;
+          }
+          await Bun.sleep(10);
+        }
+
+        return null;
+      };
+      const resolve = (token: string) =>
+        harness.call("/v1/ResolveAdChangeOutcome", {
+          body: { input: { outcome: "notApplied", proposalId: id, workspaceId } },
+          token,
+        });
+
+      expect(await waitFor("outcomeUnknown")).toMatchObject({
+        failureReason: "The ad network did not answer.",
+        lastRollbackError: null,
+      });
+      expect((await resolve(PROPOSE_ONLY)).status).toBe(403);
+      expect((await resolve(OWNER)).status).toBe(200);
+      expect(await waitFor("failed")).not.toBeNull();
+    }));
+
   test("a rollback is refused once writes are off", () =>
     withHarness(async (harness) => {
       await configure(harness);
@@ -559,6 +671,7 @@ describe("an ad change that left the list of the workspace", () => {
         await configure(harness);
         const { id: rejected } = await readSheet(await proposeSheet(harness));
         const { id: verified } = await readSheet(await proposeSheet(harness));
+        const { id: boosted } = await readSheet(await proposeBoost(harness, frenchBoost));
         expect((await proposeThroughDomain(harness, "prop_app", 13_000)).status).toBe(200);
         expect((await proposeThroughDomain(harness, "prop_ran", 14_000)).status).toBe(200);
         for (const id of [rejected, verified, "prop_app", "prop_ran"]) {
@@ -569,6 +682,7 @@ describe("an ad change that left the list of the workspace", () => {
         }
         expect((await rejectInApp(harness, rejected)).status).toBe(200);
         expect((await rejectInApp(harness, "prop_app")).status).toBe(200);
+        expect((await rejectInApp(harness, boosted)).status).toBe(200);
         for (const proposalId of [verified, "prop_ran"]) {
           const approval = await harness.call("/v1/ApproveAdChange", {
             body: {
@@ -585,7 +699,7 @@ describe("an ad change that left the list of the workspace", () => {
           await waitForStatus(harness, { id: proposalId, status: "verified" });
         }
 
-        const ids = [rejected, verified, "prop_app", "prop_ran"];
+        const ids = [rejected, verified, "prop_app", "prop_ran", boosted];
         const whileListed = await Promise.all(ids.map((id) => getSheet(harness, id)));
         await fillTheList(harness);
         const list = await listedInApp(harness);
@@ -599,7 +713,9 @@ describe("an ad change that left the list of the workspace", () => {
           "verified",
           "rejected",
           "verified",
+          "rejected",
         ]);
+        expect(whileListed.at(-1)?.proposedValue).toBe(shownBoost);
 
         // Answered already: it is found, and says so.
         const approval = await harness.call("/v1/ads/change-sheets/prop_app/approve", {

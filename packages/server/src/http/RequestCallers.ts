@@ -7,6 +7,7 @@ import type { AuthService } from "../auth/AuthService.ts";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { sha256Hex } from "../db/OperationalStore.ts";
 import { parseIpv6Groups } from "../outbound/PublicHttp.ts";
+import { clientAddressOf, withoutPort } from "./ClientAddress.ts";
 import type { LimitedRequest } from "./GuardedPaths.ts";
 
 /** Whose limits a request counts towards. */
@@ -19,17 +20,15 @@ export interface RequestCaller {
   readonly signedIn: boolean;
 }
 
-const ADDRESS_WITH_PORT = /^(?:\[(?<v6>[^\]]+)\]|(?<v4>[\d.]+))(?::\d+)?$/u;
-
 /**
  * What one connection can send from: an IPv4 address, or the first half of an IPv6 address. The
  * other half is free to choose for whoever holds the connection.
  */
 export const networkOf = (address: string): string => {
-  const { v4, v6 } = ADDRESS_WITH_PORT.exec(address)?.groups ?? {};
-  const groups = parseIpv6Groups(v6 ?? address);
+  const bare = withoutPort(address);
+  const groups = parseIpv6Groups(bare);
   if (groups === null) {
-    return v4 ?? address;
+    return bare;
   }
 
   const [
@@ -51,16 +50,6 @@ export const networkOf = (address: string): string => {
 };
 
 /**
- * The address a request came from: Cloudflare names it, and other proxies add it at the end of
- * `x-forwarded-for`. Callers who can write these headers themselves are only stopped by the limits
- * for all visitors together.
- */
-const addressOf = (request: HttpServerRequest.HttpServerRequest): string =>
-  request.headers["cf-connecting-ip"]?.trim() ??
-  request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim() ??
-  Option.getOrElse(request.remoteAddress, () => "unknown");
-
-/**
  * Whose limits a request counts towards, or `null` for one the server makes to itself. A caller who
  * can't be looked up counts as a visitor, and their request still fails where it needs to know them.
  * On `/api/mcp` it fails here: a session belongs to the caller it was counted for.
@@ -75,7 +64,8 @@ export const callerOf = (
 ): Effect.Effect<RequestCaller | null, SignInCheckUnavailable> =>
   Effect.gen(function* () {
     const { auth, store } = services;
-    const address = `address:${networkOf(addressOf(request))}`;
+    const clientAddress = clientAddressOf(request, auth.trustedProxyHeader);
+    const address = `address:${networkOf(Option.getOrElse(clientAddress, () => "unknown"))}`;
     const visitor: RequestCaller = { keys: [address], signedIn: false };
     const visitorWithLink = Effect.fnUntraced(function* (tokenDigest: string) {
       const link =
@@ -92,7 +82,8 @@ export const callerOf = (
     if (visitorToken !== undefined) {
       return yield* Effect.flatMap(sha256Hex(visitorToken), visitorWithLink);
     }
-    if (path === "saml") {
+    // Signing in and registering an app come before there is anyone to look up.
+    if (path === "auth") {
       return visitor;
     }
 

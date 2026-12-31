@@ -50,7 +50,13 @@ describe.skipIf(postgresUrl.length === 0)("review approvals on PostgreSQL", () =
                 recipientEmail: `client_${id}@client.example`,
               });
             }
-            expect((yield* server.mailer.getSentEmails).length).toBe(10);
+            const sentEmails = yield* server.mailer.getSentEmails;
+            expect(sentEmails.filter((mail) => mail.email.kind === "reviewBatchReady").length).toBe(
+              10,
+            );
+            expect(
+              sentEmails.filter((mail) => mail.email.kind === "reviewDecisionRecorded").length,
+            ).toBe(1);
 
             return batch.token;
           }),

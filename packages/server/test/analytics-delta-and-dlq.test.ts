@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { AnalyticsTimeSeries } from "@peal/shared/AnalyticsTimeSeries";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -78,6 +79,90 @@ const ErrorBodySchema = Schema.Struct({
   error: Schema.Struct({
     code: Schema.String,
   }),
+});
+
+const organicSnapshot = (
+  workspaceId: string,
+  {
+    day,
+    likes,
+    platform = "instagram",
+  }: { readonly day: string; readonly likes: number; readonly platform?: string },
+) => ({
+  connectionId: `conn_${platform}`,
+  entityKey: `conn_${platform}:post_1:${day}`,
+  payloadJson: JSON.stringify({
+    avgWatchTimeMs: null,
+    clicks: null,
+    comments: null,
+    completionRate: null,
+    connectionId: `conn_${platform}`,
+    granularity: "lifetime",
+    impressions: null,
+    isFinalized: false,
+    likes,
+    organizationId: workspaceId,
+    platform,
+    platformPostId: "post_1",
+    postId: null,
+    profileId: null,
+    quotes: null,
+    reach: null,
+    saves: null,
+    scope: "organic",
+    shares: null,
+    snapshotDate: day,
+    syncedAt: `${day}T12:00:00.000Z`,
+    views: null,
+    watchTimeMs: null,
+  }),
+  platformOrNetwork: platform,
+  scope: "organic_post" as const,
+  syncedAt: `${day}T12:00:00.000Z`,
+});
+
+/** Read a week later, as a late sync does: the day is the one in the row, not the day it was read. */
+const paidSnapshot = (
+  workspaceId: string,
+  {
+    currency,
+    day,
+    spend,
+  }: { readonly currency: string; readonly day: string; readonly spend: number },
+) => ({
+  adAccountId: `ad_${currency}`,
+  entityKey: `ad_${currency}:cmp_1:${day}`,
+  payloadJson: JSON.stringify({
+    adAccountId: `ad_${currency}`,
+    adId: null,
+    adSetId: null,
+    attributionWindow: "7d_click",
+    campaignId: "cmp_1",
+    clicks: 1,
+    conversionAction: "purchase",
+    conversionValueMinorUnits: null,
+    conversions: 0,
+    cpcMinorUnits: null,
+    cpmMinorUnits: null,
+    ctr: null,
+    currency,
+    day,
+    impressions: 10,
+    isFinalized: true,
+    linkedPostId: null,
+    nativeBoostPostRef: null,
+    network: "meta",
+    organizationId: workspaceId,
+    profileId: null,
+    reach: null,
+    roas: null,
+    scope: "paid",
+    spendMinorUnits: spend,
+    syncedAt: "2026-12-27T12:00:00.000Z",
+  }),
+  platformOrNetwork: "meta",
+  scope: "paid_ad" as const,
+  syncedAt: "2026-12-27T12:00:00.000Z",
 });
 
 const makeTestHarness = () =>
@@ -321,6 +406,91 @@ describe("PR #7 — Strictly separated analytics, 202 backfillPending, /delta sc
       expect(deltaWithAds.data.organicPosts).toHaveLength(1);
       expect(deltaWithAds.data.paidAds).toHaveLength(1);
       expect(deltaWithAds.data.nextCursor).toBe("2");
+    } finally {
+      await dispose();
+    }
+  });
+
+  test("GET /v1/analytics/timeseries reads the stored days, and only shows ad spend to ads:read", async () => {
+    const { dispose, handler, platformStore, workspaceId } =
+      await Effect.runPromise(makeTestHarness());
+    const read = (query: string, key = "peal_sk_with_ads") =>
+      handler(
+        new Request(`http://peal.test/v1/analytics/timeseries?${query}`, {
+          headers: { authorization: `Bearer ${key}` },
+        }),
+      );
+    const seriesOf = async (response: Response) =>
+      Schema.decodeUnknownSync(Schema.Struct({ data: AnalyticsTimeSeries }))(await response.json())
+        .data;
+
+    try {
+      await Effect.runPromise(
+        platformStore.recordAnalyticsSnapshots(workspaceId, [
+          organicSnapshot(workspaceId, { day: "2026-12-09", likes: 40 }),
+          organicSnapshot(workspaceId, { day: "2026-12-10", likes: 45 }),
+          organicSnapshot(workspaceId, { day: "2026-12-10", likes: 3, platform: "youtube" }),
+          paidSnapshot(workspaceId, { currency: "USD", day: "2026-12-10", spend: 1200 }),
+          paidSnapshot(workspaceId, { currency: "EUR", day: "2026-12-10", spend: 900 }),
+          paidSnapshot(workspaceId, { currency: "USD", day: "2026-12-20", spend: 5 }),
+        ]),
+      );
+
+      const range = "from=2026-12-10&to=2026-12-12";
+      const organic = await read(`scope=organic&${range}`, "peal_sk_organic_only");
+      expect(organic.status).toBe(200);
+      const organicSeries = await seriesOf(organic);
+      expect(organicSeries.paid).toBeNull();
+      expect(organicSeries.organic?.points).toMatchObject([
+        { date: "2026-12-10", impressions: null, likes: 5, origin: "native" },
+      ]);
+      expect(organicSeries.organic?.youtubePoints).toHaveLength(1);
+
+      const peal = await seriesOf(await read(`scope=organic&origin=peal&${range}`));
+      expect(peal.organic?.points).toEqual([]);
+
+      const paid = await seriesOf(await read(`scope=paid&${range}`));
+      expect(paid.organic).toBeNull();
+      expect(
+        paid.paid?.spendByCurrency.map(({ currency, points }) => [
+          currency,
+          points.map(({ spendMinorUnits }) => spendMinorUnits),
+        ]),
+      ).toEqual([
+        ["EUR", [900]],
+        ["USD", [1200]],
+      ]);
+
+      // The first and last days there are have no day before or after them.
+      for (const edge of ["1970-01-01", "9999-12-31"]) {
+        const atTheEdge = await read(`scope=organic&from=${edge}&to=${edge}`);
+        expect({ edge, status: atTheEdge.status }).toEqual({ edge, status: 200 });
+      }
+
+      const forbidden = await read(`scope=paid&${range}`, "peal_sk_organic_only");
+      expect(forbidden.status).toBe(403);
+      expect(await forbidden.text()).not.toContain("1200");
+
+      for (const query of [
+        "scope=organic&from=2026-12-12&to=2026-12-10",
+        "scope=organic&from=2026-09-01&to=2026-12-10",
+        "scope=organic&from=2026-02-30&to=2026-03-01",
+        "scope=organic&from=2026-12-10",
+        `scope=organic&adAccountId=ad_1&${range}`,
+        `scope=paid&origin=peal&${range}`,
+      ]) {
+        const refused = await read(query);
+        expect({ query, status: refused.status }).toEqual({ query, status: 400 });
+        expect(await refused.text()).toContain('"code":"INVALID_REQUEST"');
+      }
+
+      const listed = await handler(
+        new Request("http://peal.test/v1/analytics/posts?from=2026-12-10&to=2026-12-10", {
+          headers: { authorization: "Bearer peal_sk_organic_only" },
+        }),
+      );
+      const listedBody = Schema.decodeUnknownSync(PostsReadyBodySchema)(await listed.json());
+      expect(listedBody.data).toHaveLength(2);
     } finally {
       await dispose();
     }

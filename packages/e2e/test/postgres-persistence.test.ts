@@ -37,6 +37,8 @@ import {
   PealBetterAuthLive,
   PealFullServerRoutes,
   PealRuntimePostgres,
+  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT,
+  PLATFORM_STORE_TABLE_COUNT,
   PlatformStoreLive,
   PostHogServiceMemory,
   PublicHttpFake,
@@ -417,7 +419,7 @@ const waitForWorkspaceAnalytics = (
   workspaceId: WorkspaceId,
   headers: Headers.Headers,
   predicate: (
-    organicPosts: Readonly<Record<string, { readonly views: number }>>
+    organicPosts: Readonly<Record<string, { readonly views: number | null }>>
   ) => boolean
 ) =>
   Effect.gen(function* pollWorkspaceAnalytics() {
@@ -1628,7 +1630,10 @@ describePostgres(
                   workspaceId: wsTarget,
                 });
 
-                expect(cascade.purgedTables).toBe(27);
+                expect(cascade.purgedTables).toBe(
+                  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT +
+                    PLATFORM_STORE_TABLE_COUNT
+                );
 
                 // Verify alchemy_domain_objects: ZERO event/post/PII rows left for wsTarget,
                 // ONLY PII-free `{"_tag":"Erased"}` meta tombstone remains!
@@ -2681,7 +2686,7 @@ describePostgres(
                   { consistency: "strong", headers: sysHeaders }
                 );
 
-              // --- Scenario 1: Pre-upgrade WorkspaceAnalyticsViewV1 entry without optional socialAccountId/syncedAt ---
+              // --- Scenario 1: Pre-upgrade WorkspaceAnalyticsViewV1 entry without the optional fields ---
               const v1Acct = SocialAccountId.make(`sa_v1_${suffix}`);
               const v1ExtId = `yt_v1_${suffix}`;
               const v1Key = PostMetricKey.make(`${v1Acct}:${v1ExtId}`);
@@ -2693,13 +2698,14 @@ describePostgres(
                 (posts) => posts[v1Key]?.views === 777
               );
 
-              // Strip optional socialAccountId & syncedAt from the live V1 snapshot row to simulate pre-PR-H Postgres state
+              // Strip the fields added since from the live V1 snapshot row, to stand for a row stored before them
               yield* sql`
                 UPDATE alchemy_domain_objects
                 SET value = jsonb_set(
                   value::jsonb,
                   ARRAY['state', 'organicPosts', ${v1Key}],
                   (value::jsonb -> 'state' -> 'organicPosts' -> ${v1Key}) - 'socialAccountId' - 'syncedAt'
+                    - 'clicks' - 'externalPostId' - 'publishedAt'
                 )::text
                 WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsV1}`}
                   AND key = 'snapshot'

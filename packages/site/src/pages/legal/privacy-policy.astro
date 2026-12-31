@@ -353,7 +353,8 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       <code>pages_read_engagement</code>: reads the posts Peal published, your
-      Page&apos;s recent posts, and linked Instagram professional account
+      Page&apos;s recent posts with the start of their text and their number of
+      reactions, comments, and shares, and linked Instagram professional account
       metadata during connection.
     </li>
     <li>
@@ -362,16 +363,12 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       <code>pages_manage_engagement</code>: posts the optional first comment you
-      write for your own post.
+      write for your own post. Peal does not read or store visitors&apos;
+      posts, comments or ratings.
     </li>
     <li>
-      <code>pages_read_user_content</code>: required by Meta alongside{" "}
-      <code>pages_manage_engagement</code>. Peal does not read or store
-      visitors&apos; posts, comments or ratings.
-    </li>
-    <li>
-      <code>read_insights</code>: reads the views and reach of your Page&apos;s
-      posts.
+      <code>read_insights</code>: reads the views, reach, and clicks of your
+      Page&apos;s posts.
     </li>
   </ul>
 
@@ -379,7 +376,8 @@ const sections: readonly LegalTocItem[] = [
   <ul>
     <li>
       <code>instagram_basic</code>: reads your connected Instagram professional
-      account&apos;s ID, username, and published media references.
+      account&apos;s ID, username, and published media references, with the start
+      of their captions and their number of likes and comments.
     </li>
     <li>
       <code>instagram_content_publish</code>: publishes scheduled Feed images,
@@ -441,6 +439,14 @@ const sections: readonly LegalTocItem[] = [
       creation, post boosts, and 1-click rollbacks) with live read-back
       verification.
     </li>
+    <li>
+      <code>pages_show_list</code> and <code>pages_read_engagement</code>:
+      find your Page and read the published post you choose to boost.
+    </li>
+    <li>
+      <code>pages_manage_ads</code>: creates the ad for that post on behalf of
+      your Page, once a person has approved the boost.
+    </li>
   </ul>
   <p>
     Remove access at any time in{" "}
@@ -476,8 +482,8 @@ const sections: readonly LegalTocItem[] = [
       you choose Draft / Inbox mode.
     </li>
     <li>
-      <code>video.list</code>: reads public views, likes, comments, and shares
-      of your recent public videos (including videos not published through Peal)
+      <code>video.list</code>: reads the titles, public views, likes, comments,
+      and shares of your recent public videos (including videos not published through Peal)
       for workspace analytics (retained up to 90 days; purged within an hour of
       disconnecting).
     </li>

@@ -26,7 +26,7 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["connectLinkId", "The connect link's ID."],
   [
     "credentialsMode",
-    "`managed_oauth` (default) uses Peal's apps. `byo_credentials` uses your own.",
+    "`managed_oauth` (default) uses Peal's apps. `byo_credentials` is supported for X (using your workspace's BYO X app); other networks use `managed_oauth`.",
   ],
   [
     "currentDailyBudgetMinorUnits",
@@ -39,11 +39,11 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["cursor", "The `nextCursor` from the previous page."],
   [
     "dailyBudgetCapCents",
-    "The highest daily budget allowed, in the currency's smallest unit.",
+    "The highest daily budget allowed per campaign or ad set, in the currency's smallest unit.",
   ],
   [
     "dailyBudgetCapMinorUnits",
-    "The highest daily budget allowed, in the currency's smallest unit.",
+    "The highest daily budget allowed per campaign or ad set, in the currency's smallest unit.",
   ],
   ["dayOfWeek", "0 for Sunday, up to 6 for Saturday."],
   ["decision", "`approved` or `changesRequested`."],

@@ -501,4 +501,46 @@ describe("Peal transactional emails", () => {
     expect(text).toContain("…");
     expect(text).not.toContain("x".repeat(301));
   });
+
+  it("renders reviewDecisionRecorded escaping untrusted reviewer input and capping long comments", () => {
+    const longComment = `Swap hero image to v2 <script>alert(1)</script> https://evil.example/phish ${"a".repeat(350)}`;
+
+    const rendered = renderEmail({
+      batchTitle: "Q1 Campaign\r\nBcc: attacker@evil.example",
+      comment: longComment,
+      decision: "changesRequested",
+      kind: "reviewDecisionRecorded",
+      postPreview: "<b>Launch post</b>",
+      reviewDashboardUrl:
+        "https://app.peal.social/ws_1/publish?tab=reviews&batch=rvb_1",
+      reviewerName: '<img src="x"> Client <CEO>',
+      workspaceName: "Northwind\nAgency",
+    });
+
+    expect(rendered.subject).toBe("Changes requested in Northwind Agency");
+    expect(rendered.subject).not.toContain("\r");
+    expect(rendered.subject).not.toContain("\n");
+    expect(rendered.html).not.toContain("<script>");
+    expect(rendered.html).not.toContain('<img src="x">');
+    expect(rendered.html).not.toContain("<b>Launch post</b>");
+    expect(`${rendered.html}${rendered.text}`).not.toContain("evil.example");
+    expect(rendered.html).toContain("&lt;script&gt;");
+    expect(rendered.text).toContain("Changes requested");
+    expect(rendered.text).toContain("Swap hero image to v2");
+    expect(rendered.text).toContain("Open Peal to read the full comment.");
+    expect(rendered.text).toContain("…");
+  });
+
+  it("renders publish warnings email clearly when a post goes live with non-fatal warnings", () => {
+    const rendered = renderEmail(emailFixtures.postPublishWarnings);
+
+    expect(rendered.subject).toBe(
+      "A post went out with warnings on LinkedIn: Northstar Coffee"
+    );
+    expect(rendered.text).toContain("The main post is live.");
+    expect(rendered.text).toContain(
+      "First comment not posted. Reconnect this account to allow Peal to post comments."
+    );
+    expect(rendered.html).toContain("Open post");
+  });
 });

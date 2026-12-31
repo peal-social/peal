@@ -623,6 +623,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
     textLimits: [{ maximum: 3000, unit: "codePoints" }],
   },
   threads: {
+    followUps: thread,
     maxLinks: 5,
     maxMedia: 20,
     media: {
@@ -998,6 +999,218 @@ export const validatePostPart = (
         });
       }
     }
+  }
+
+  return issues;
+};
+
+export interface PostPartForValidation {
+  readonly media: readonly MediaAttachmentMeta[];
+  readonly text: string;
+}
+
+export type PostValidationIssueCode =
+  | PartValidationIssue["code"]
+  | "empty_post"
+  | "first_comment_conflicts_with_extra_parts"
+  | "follow_up_media_not_supported"
+  | "follow_up_not_supported"
+  | "too_many_follow_ups";
+
+export interface PostTargetValidationIssue {
+  readonly code: PostValidationIssueCode;
+  readonly message: string;
+  readonly partIndex: number;
+}
+
+export interface PostFollowUpValidationResult {
+  readonly issues: readonly PostTargetValidationIssue[];
+  readonly partsToValidateCount: number;
+}
+
+const firstCommentIssuesOf = (input: {
+  readonly options: TargetOptions | undefined;
+  readonly platform: SocialPlatform;
+  readonly trimmedFirstComment: string;
+}): readonly PostTargetValidationIssue[] =>
+  input.trimmedFirstComment.length === 0
+    ? []
+    : validatePostPart(input.platform, input.trimmedFirstComment, [], input.options, true).map(
+        (issue) => ({ ...issue, partIndex: 0 }),
+      );
+
+const validateUnsupportedFollowUps = (input: {
+  readonly extraParts: readonly PostPartForValidation[];
+  readonly platformLabel: string;
+  readonly trimmedFirstComment: string;
+}): PostFollowUpValidationResult => ({
+  issues: [
+    ...(input.trimmedFirstComment.length > 0
+      ? [
+          {
+            code: "follow_up_not_supported" as const,
+            message: `${input.platformLabel} does not support first comments.`,
+            partIndex: 0,
+          },
+        ]
+      : []),
+    ...(Array.isReadonlyArrayNonEmpty(input.extraParts)
+      ? [
+          {
+            code: "follow_up_not_supported" as const,
+            message: `${input.platformLabel} does not support follow-up parts.`,
+            partIndex: 1,
+          },
+        ]
+      : []),
+  ],
+  partsToValidateCount: 1,
+});
+
+const validateCommentFollowUps = (input: {
+  readonly extraParts: readonly PostPartForValidation[];
+  readonly followUps: FollowUpRules;
+  readonly options: TargetOptions | undefined;
+  readonly partCount: number;
+  readonly platform: SocialPlatform;
+  readonly platformLabel: string;
+  readonly trimmedFirstComment: string;
+}): PostFollowUpValidationResult => {
+  const issues: PostTargetValidationIssue[] = [];
+  const hasExplicitFirstComment = input.trimmedFirstComment.length > 0;
+
+  if (hasExplicitFirstComment && Array.isReadonlyArrayNonEmpty(input.extraParts)) {
+    issues.push({
+      code: "first_comment_conflicts_with_extra_parts",
+      message: `${input.platformLabel} supports only one first comment; remove extra parts or clear firstComment.`,
+      partIndex: 1,
+    });
+  } else if (input.extraParts.length > input.followUps.maximum) {
+    issues.push({
+      code: "too_many_follow_ups",
+      message: `${input.platformLabel} supports at most ${String(input.followUps.maximum)} follow-up comment; remove extra parts from part #${String(input.followUps.maximum + 2)} onward.`,
+      partIndex: input.followUps.maximum + 1,
+    });
+  }
+
+  return {
+    issues: [...issues, ...firstCommentIssuesOf(input)],
+    partsToValidateCount: Math.min(input.partCount, input.followUps.maximum + 1),
+  };
+};
+
+const validateThreadFollowUps = (input: {
+  readonly extraParts: readonly PostPartForValidation[];
+  readonly followUps: FollowUpRules;
+  readonly options: TargetOptions | undefined;
+  readonly partCount: number;
+  readonly platform: SocialPlatform;
+  readonly platformLabel: string;
+  readonly trimmedFirstComment: string;
+}): PostFollowUpValidationResult => {
+  const issues: PostTargetValidationIssue[] = [
+    ...(input.extraParts.length > input.followUps.maximum
+      ? [
+          {
+            code: "too_many_follow_ups" as const,
+            message: `${input.platformLabel} supports at most ${String(input.followUps.maximum)} follow-up parts.`,
+            partIndex: input.followUps.maximum + 1,
+          },
+        ]
+      : []),
+    ...firstCommentIssuesOf(input),
+    ...input.extraParts.flatMap((part, offset) =>
+      Array.isReadonlyArrayNonEmpty(part.media)
+        ? [
+            {
+              code: "follow_up_media_not_supported" as const,
+              message:
+                "Media attachments on follow-up parts are not supported; attach media to the primary post part instead.",
+              partIndex: offset + 1,
+            },
+          ]
+        : [],
+    ),
+  ];
+
+  return { issues, partsToValidateCount: input.partCount };
+};
+
+/**
+ * Evaluates follow-up structure rules (unsupported follow-ups, excess follow-ups, firstComment
+ * conflict, and unsupported follow-up media) without re-scanning every part's text.
+ */
+export const validatePostFollowUpRules = (input: {
+  readonly firstComment?: string | undefined;
+  readonly options?: TargetOptions | undefined;
+  readonly parts: readonly PostPartForValidation[];
+  readonly platform: SocialPlatform;
+}): PostFollowUpValidationResult => {
+  const { firstComment, options, parts, platform } = input;
+  const [primaryPart, ...extraParts] = parts;
+  if (primaryPart === undefined) {
+    return {
+      issues: [
+        {
+          code: "empty_post",
+          message: "A post needs at least one part.",
+          partIndex: 0,
+        },
+      ],
+      partsToValidateCount: 0,
+    };
+  }
+
+  const followUps = rulesFor(platform, options).followUps;
+  const trimmedFirstComment = firstComment?.trim() ?? "";
+  const formatName = postFormatOf(platform, options);
+  const platformLabel = formatName === undefined ? platform : `${platform} (${formatName})`;
+
+  if (followUps === undefined) {
+    return validateUnsupportedFollowUps({ extraParts, platformLabel, trimmedFirstComment });
+  }
+
+  const shared = {
+    extraParts,
+    followUps,
+    options,
+    partCount: parts.length,
+    platform,
+    platformLabel,
+    trimmedFirstComment,
+  };
+
+  return followUps.kind === "comment"
+    ? validateCommentFollowUps(shared)
+    : validateThreadFollowUps(shared);
+};
+
+/**
+ * Pure pre-flight validator checking all parts, follow-up limits, and optional first comment
+ * against one platform's rules. Shared by `/v1/posts/validate` and `SchedulePost`.
+ */
+export const validatePostForTarget = (input: {
+  readonly firstComment?: string | undefined;
+  readonly options?: TargetOptions | undefined;
+  readonly parts: readonly PostPartForValidation[];
+  readonly platform: SocialPlatform;
+}): readonly PostTargetValidationIssue[] => {
+  const { options, parts, platform } = input;
+  const followUpCheck = validatePostFollowUpRules(input);
+  const issues: PostTargetValidationIssue[] = [];
+
+  for (let partIndex = 0; partIndex < followUpCheck.partsToValidateCount; partIndex += 1) {
+    const part = parts[partIndex];
+    if (part === undefined) {
+      continue;
+    }
+    for (const issue of validatePostPart(platform, part.text, part.media, options, partIndex > 0)) {
+      issues.push({ ...issue, partIndex });
+    }
+  }
+
+  for (const issue of followUpCheck.issues) {
+    issues.push(issue);
   }
 
   return issues;

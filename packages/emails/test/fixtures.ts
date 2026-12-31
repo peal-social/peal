@@ -83,11 +83,45 @@ export const emailFixtures = {
     postUrl: `${appUrl}/ws_1/publish/post_1`,
     workspaceName,
   },
+  postPublishWarnings: {
+    kind: "postPublishWarnings",
+    postPreview: "New roast, out today",
+    postUrl: `${appUrl}/ws_1/publish/post_1`,
+    targets: [
+      {
+        platform: "linkedin",
+        warnings: [
+          "First comment not posted. Reconnect this account to allow Peal to post comments.",
+        ],
+      },
+    ],
+    workspaceName,
+  },
   reviewBatchReady: {
     batchTitle: "Week of December 28",
     kind: "reviewBatchReady",
     postCount: 5,
     reviewUrl: `${appUrl}/review/tok_synthetic`,
+    workspaceName,
+  },
+  reviewDecisionRecordedApproved: {
+    batchTitle: "Week of December 28",
+    comment: null,
+    decision: "approved",
+    kind: "reviewDecisionRecorded",
+    postPreview: "Winter roast launch",
+    reviewDashboardUrl: `${appUrl}/ws_1/publish?tab=reviews&batch=rvb_1`,
+    reviewerName: "Claire Martin",
+    workspaceName,
+  },
+  reviewDecisionRecordedChanges: {
+    batchTitle: "Week of December 28",
+    comment: "Swap hero image to v2 before Friday.",
+    decision: "changesRequested",
+    kind: "reviewDecisionRecorded",
+    postPreview: "Winter roast launch",
+    reviewDashboardUrl: `${appUrl}/ws_1/publish?tab=reviews&batch=rvb_1`,
+    reviewerName: "Claire Martin",
     workspaceName,
   },
   subscriptionCancellationConfirmed: {

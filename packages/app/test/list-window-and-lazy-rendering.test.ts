@@ -609,6 +609,13 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
             onSelectCalendarRange,
             onSelectViewMode: noopFn,
             onToggleRowMenu: noopFn,
+            reviewBatchActions: {
+              onCopyLink: noopFn,
+              onOpenPost: noopFn,
+              onRetryDetail: noopFn,
+              onRevoke: noopFn,
+              onToggle: noopFn,
+            },
             openRowMenuId: null,
             platformFilter: "all",
             posts: workspace.posts,

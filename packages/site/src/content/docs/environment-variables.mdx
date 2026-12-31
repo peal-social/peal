@@ -18,7 +18,7 @@ Never commit this file to Git. It contains the keys to your connected accounts.
 | `BETTER_AUTH_SECRET` | Yes | _(dev-only fallback)_ | 32+ character secret signing Better Auth human sessions and CSRF tokens. Required (>= 32 chars) in production or whenever `DATABASE_URL` is configured. |
 | `DATABASE_URL` | Yes | _(in-memory dev)_ | PostgreSQL 18 connection string (for example, `postgres://peal:peal@postgres:5432/peal`). |
 | `HOST` | No | `127.0.0.1` (`0.0.0.0` in Docker) | Network interface bound by `@peal/server` (`127.0.0.1` for local dev, `0.0.0.0` inside Docker containers). |
-| `NODE_ENV` | Yes | `development` (`production` in Docker) | Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets and rejects `PEAL_ENABLE_DEV_SEED=true`. |
+| `NODE_ENV` | Yes | `development` (`production` in Docker) | Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets, rejects `PEAL_ENABLE_DEV_SEED=true`, and takes uploads only when S3 storage is set up. |
 | `PEAL_API_URL` | Yes | `http://localhost:4000` (`http://localhost:3001` in Compose) | Public API origin (for example, `https://api.peal.social`) used in RFC 9728 OAuth 2.1 MCP discovery, OAuth callbacks, CORS, and OpenAPI server metadata. |
 | `PEAL_APP_DIST_DIR` | No | — (`/app/packages/app/dist` in Docker) | Optional directory of pre-built `@peal/app` static assets served directly by `@peal/server` (enables 2-container Docker Compose self-hosting). |
 | `PEAL_APP_URL` | Yes | `http://localhost:5173` (`http://localhost:3001` in Compose) | Public web application origin (for example, `https://app.peal.social`) used for explicit CORS, transactional email links, OAuth redirects, and `/review/:token` shares. |
@@ -26,6 +26,7 @@ Never commit this file to Git. It contains the keys to your connected accounts.
 | `PEAL_EMAIL_FROM` | No | `Peal <no-reply@peal.social>` | Sender address for transactional invite, review, and token-expiry emails. |
 | `PEAL_ENABLE_DEV_SEED` | No | `false` | Seeds a local in-memory demo workspace and dev tokens on startup when `DATABASE_URL` is unset. Rejected when `NODE_ENV=production`. |
 | `PEAL_ENCRYPTION_KEY` | Yes | _(dev-only fallback)_ | 32+ character master key encrypting OAuth refresh tokens and API credentials at rest. Required (>= 32 chars) in production or whenever `DATABASE_URL` is configured. |
+| `PEAL_TRUST_PROXY_HEADER` | Behind a proxy | `none` | The header your reverse proxy puts a visitor's address in: `x-forwarded-for` behind Caddy, Nginx, or Traefik, `cf-connecting-ip` behind Cloudflare. Peal counts sign-in attempts and requests per address. With `none` it uses the address that connects, so behind a proxy all visitors share one limit. Set it only when nobody can reach Peal without going through the proxy. |
 | `PORT` | No | `4000` (`3001` in Docker) | HTTP port bound by the Peal server container. |
 
 ## Sign-in
@@ -65,9 +66,9 @@ Set only the networks you use. [How to get these keys](/docs/self-hosting/platfo
 | `TIKTOK_CLIENT_KEY` | No | — | TikTok Login Kit / Content Posting API client key. |
 | `TIKTOK_CLIENT_SECRET` | No | — | TikTok Login Kit / Content Posting API client secret (redacted). |
 | `TIKTOK_REDIRECT_URI` | No | — | The redirect URI TikTok approved your app with, when it isn't `/api/oauth/social/tiktok/callback` on `PEAL_API_URL`. Peal also answers at `/connect/tiktok/callback`. |
-| `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (active unless `X_ADS_ENABLED=false`; note OAuth 1.0a retires `2027-03-31`). |
-| `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; active unless `X_ADS_ENABLED=false`). |
-| `X_ADS_ENABLED` | No | `true` | Feature gate for X Ads REST v12 integration (enabled by default; requires `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET`; set `false` to disable). |
+| `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (used only with `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`). |
+| `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; used only with `X_ADS_ENABLED=true`). |
+| `X_ADS_ENABLED` | No | `false` | Feature gate for X Ads REST v12 integration (off by default because X retires OAuth 1.0a on `2027-03-31`; set `true` and add `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET` to turn it on). |
 | `X_CLIENT_ID` | No | — | X (Twitter) OAuth 2.0 PKCE client ID (workspaces may also configure Bring Your Own X App credentials). |
 | `X_CLIENT_SECRET` | No | — | X (Twitter) OAuth 2.0 PKCE client secret (redacted). |
 | `YOUTUBE_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for YouTube Data API v3 uploads and Shorts (falls back to `GOOGLE_CLIENT_ID` if unset). |
@@ -123,7 +124,7 @@ Email is needed for email sign-in and invitations. Billing and monitoring are op
 | `PEAL_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image that `docker-compose.yaml` runs for the `peal` service. `./update.sh` checks the newest one and saves its digest here. |
 | `PEAL_PORT` | `3001` | Host TCP port published to container port `3001` in `docker-compose.yaml`. |
 | `POSTGRES_DB` | `peal` | PostgreSQL 18 database name created by the `postgres` service and embedded in the default `DATABASE_URL`. |
-| `POSTGRES_PASSWORD` | `peal` _(replace in prod)_ | PostgreSQL 18 password for `POSTGRES_USER`; always generate a unique secret in production. |
+| `POSTGRES_PASSWORD` | — _(required)_ | PostgreSQL 18 password for `POSTGRES_USER`. Compose doesn't start without it. If your database was created before it was required and you never set one, its password is `peal`. |
 | `POSTGRES_USER` | `peal` | PostgreSQL 18 role name created by the `postgres` service and embedded in the default `DATABASE_URL`. |
 
 ## CLI and SDKs

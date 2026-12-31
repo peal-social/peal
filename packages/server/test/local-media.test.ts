@@ -111,6 +111,44 @@ describe("the upload address of a server without S3 storage", () => {
   );
 });
 
+describe("a production server without S3 storage", () => {
+  it.live("takes no file it would lose at the next restart, and says what to set", () =>
+    Effect.gen(function* () {
+      const workspaceId = "ws_local_production";
+      const server = yield* makeMediaServer({ config: { ...withoutS3, nodeEnv: "production" } });
+      const { apiKey } = yield* seedWorkspaceWithKey({
+        scopes: ["workspace:read", "workspace:write"],
+        workspaceId,
+      }).pipe(Effect.provide(server.services));
+      const refused = [
+        {
+          body: { ...png, filename: "a.png", workspaceId },
+          method: "POST",
+          path: "/api/media/presign",
+        },
+        { body: { ...png, fileName: "a.png" }, method: "POST", path: "/v1/media/uploads" },
+        {
+          body: { ...png, fileName: "a.png", multipart: true },
+          method: "POST",
+          path: "/v1/media/uploads",
+        },
+        {
+          body: { fileName: "a.png", sourceUrl: "https://files.example.com/a.png" },
+          method: "POST",
+          path: "/v1/media/from-url",
+        },
+        { body: {}, method: "PUT", path: `/api/media/local/${workspaceId}/med_1` },
+      ];
+      for (const { body, method, path } of refused) {
+        const response = yield* server.request(path, { body, key: apiKey, method });
+        const text = yield* Effect.promise(() => response.text());
+        expect({ path, status: response.status }).toEqual({ path, status: 503 });
+        expect(text).toContain("S3_ACCESS_KEY_ID");
+      }
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("the files kept in the server's memory", () => {
   // Only the size counts, and these buffers take no memory until something is written to them.
   const file = (byteLength: number) => ({

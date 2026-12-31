@@ -121,7 +121,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.sync();
       yield* world.deliverAgain(proposalId);
 
-      yield* expectStatus(world, { proposalId, status: "failed" });
+      yield* expectStatus(world, { proposalId, status: "outcomeUnknown" });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
     }).pipe(Effect.provide(world.layer));

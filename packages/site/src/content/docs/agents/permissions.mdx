@@ -37,7 +37,7 @@ An agent that signs in through the browser gets the scopes its app asks for, in 
 
 No scope unlocks these. They work only for someone signed in to Peal in a browser:
 
-- **Ads:** connect or disconnect an ad account, set spending limits, and approve, reject, or undo a change
+- **Ads:** connect or disconnect an ad account, set spending limits, approve, reject, or undo a change, and settle one whose outcome is unknown
 - **Accounts:** connect, disconnect, or resume a social account, turn on X analytics, and create client connect links
 - **Approval:** approve a post
 - **YouTube and TikTok Direct Post:** schedule a post that nobody has approved yet (TikTok `draftInbox` posts can still be scheduled with `workspace:publish`)
@@ -45,7 +45,7 @@ No scope unlocks these. They work only for someone signed in to Peal in a browse
 - **Billing:** change X spending, remove a card, and cancel the plan
 - **Workspace:** create, rename, or delete it
 
-An agent that tries gets `HumanSessionRequired` or `Forbidden`. If your agent keeps retrying, tell it to stop and ask you.
+An agent that tries gets `HumanSessionRequired` (or error code `HUMAN_SESSION_REQUIRED` on REST `/v1` endpoints). These endpoints are also marked `x-peal-auth: human-session` in OpenAPI and excluded from the generated TypeScript and Python SDKs. If your agent keeps retrying, tell it to stop and ask you.
 
 There's one exception: a key with `workspace:write` can connect Bluesky with an app password, and create links for [your own customers](/docs/developers/customer-accounts) to connect their accounts.
 

@@ -1,9 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import {
+  AdBudgetLevel,
   AdChangeKind,
   AdChangeStatus,
   AdNetwork,
   AdProposalActorKind,
+  decodeMetaBoostSpec,
   passesMonthlyCeiling,
 } from "@peal/shared/Ads";
 import {
@@ -16,6 +18,7 @@ import {
 } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Actor, MemberActor } from "../shared/Actor.ts";
 import {
@@ -58,6 +61,9 @@ export class ProposalNotFound extends Domain.Rejection("ProposalNotFound") {}
 export class ProposalNotPending extends Domain.Rejection("ProposalNotPending") {}
 export class ProposalNotVerified extends Domain.Rejection("ProposalNotVerified") {}
 
+/** An owner can only say how a change ended while Peal doesn't know. */
+export class AdChangeOutcomeKnown extends Domain.Rejection("AdChangeOutcomeKnown") {}
+
 /** The approval was given for another daily budget than the one the proposal would set. */
 export class AdChangeAmountMismatch extends Domain.Rejection("AdChangeAmountMismatch", {
   proposedDailyBudgetCents: AdCents,
@@ -99,17 +105,23 @@ export class AdChangeProposed extends Domain.Event("AdChangeProposed", {
   proposedDailyBudgetCents: AdCents,
   proposedValue: Schema.String,
   rationale: Schema.NonEmptyString,
+  specJson: Schema.optionalKey(Schema.String),
   targetRef: Schema.NonEmptyString,
   workspaceId: WorkspaceId,
 }) {}
 
 /** What the ad network answered when Peal read the campaign a proposal is about. */
 const CurrentBudgetFields = {
+  budgetLevel: Schema.optionalKey(AdBudgetLevel),
   /** The network's own id for the budget. Two campaigns can share one. */
   budgetRef: Schema.NonEmptyString,
   campaignActive: Schema.Boolean,
+  /** Canonical campaign reference matching `fetchRunningBudgets` when the proposal used a shorthand ID. */
+  canonicalTargetRef: Schema.optionalKey(Schema.NonEmptyString),
   /** `0` when the campaign has no daily budget of its own. */
   currentDailyBudgetCents: AdCents,
+  /** What the ad network calls the campaign. */
+  targetName: Schema.optionalKey(Schema.String),
 };
 
 export class AdChangeCurrentBudgetRead extends Domain.Event("AdChangeCurrentBudgetRead", {
@@ -135,6 +147,7 @@ export class AdChangeApproved extends Domain.Event("AdChangeApproved", {
   proposalId: AdChangeProposalId,
   proposedDailyBudgetCents: AdCents,
   proposedValue: Schema.String,
+  specJson: Schema.optionalKey(Schema.String),
   targetRef: Schema.NonEmptyString,
   workspaceId: WorkspaceId,
 }) {}
@@ -164,10 +177,28 @@ export class AdChangeExecutionFailed extends Domain.Event("AdChangeExecutionFail
   errorMessage: Schema.NonEmptyString,
   expectedTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   kind: Schema.optionalKey(AdChangeKind),
+  /** Set when the ad network may have made the change anyway. */
+  mayHaveRun: Schema.optionalKey(Schema.Literal(true)),
   network: Schema.optionalKey(AdNetwork),
   previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   proposalId: AdChangeProposalId,
   targetRef: Schema.optionalKey(Schema.NonEmptyString),
+  workspaceId: WorkspaceId,
+}) {}
+
+/** What an owner found in the ad network's own ads manager. */
+const AdChangeOutcome = Schema.Literals(["applied", "notApplied"]).annotate({
+  description:
+    "`applied` when the ad network's own ads manager shows the change, `notApplied` when it doesn't.",
+});
+
+export class AdChangeOutcomeResolved extends Domain.Event("AdChangeOutcomeResolved", {
+  adAccountId: AdAccountId,
+  commitmentRef: Schema.NonEmptyString,
+  network: AdNetwork,
+  outcome: AdChangeOutcome,
+  proposalId: AdChangeProposalId,
+  resolvedBy: UserId,
   workspaceId: WorkspaceId,
 }) {}
 
@@ -196,6 +227,8 @@ export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackReq
 
 export class AdChangeRolledBack extends Domain.Event("AdChangeRolledBack", {
   adAccountId: Schema.optionalKey(AdAccountId),
+  /** What the ad network reported after the rollback. */
+  liveVerifiedValue: Schema.optionalKey(Schema.String),
   network: Schema.optionalKey(AdNetwork),
   proposalId: AdChangeProposalId,
   workspaceId: WorkspaceId,
@@ -214,13 +247,26 @@ export const maxAdChangeTextLength = 5000;
 
 export const AdChangeTextInput = Schema.String.check(Schema.isMaxLength(maxAdChangeTextLength));
 
+/** Checked when it is proposed, so an owner never approves details the ad network can't get. */
+const AdChangeSpecInput = AdChangeTextInput.check(
+  Schema.makeFilter((specJson: string) => Option.isSome(decodeMetaBoostSpec(specJson)), {
+    expected: "a MetaBoostSpec as JSON",
+  }),
+).annotate({
+  description:
+    "For `boostOrganicPost` on Meta: a `MetaBoostSpec` as JSON, with the post, audience, schedule and EU transparency details. Without it, a boost reaches adults in the United States until it is paused.",
+});
+
 export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
   events: [AdChangeProposed],
   input: {
     adAccountId: AdAccountId,
     campaignId: NullableAdCampaignId,
     currentValue: AdChangeTextInput,
-    estimatedDailySpendDeltaCents: Schema.Int,
+    estimatedDailySpendDeltaCents: Schema.Int.annotate({
+      description:
+        "Only kept with the proposal. Peal works out the daily spend delta an owner sees from the live budget.",
+    }),
     field: AdChangeTextInput.check(Schema.isMinLength(1)),
     kind: AdChangeKind,
     linkedPostId: NullablePostId,
@@ -229,6 +275,7 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
     proposedDailyBudgetCents: AdCents,
     proposedValue: AdChangeTextInput,
     rationale: AdChangeTextInput.check(Schema.isMinLength(1)),
+    specJson: Schema.optionalKey(AdChangeSpecInput),
     targetRef: AdChangeTextInput.check(Schema.isMinLength(1)),
     workspaceId: WorkspaceId,
   },
@@ -315,6 +362,18 @@ export class MarkAdChangeFailed extends Domain.Command("MarkAdChangeFailed", {
   rejects: [Forbidden, ProposalNotFound],
 }) {}
 
+/** An owner says how a change ended that the ad network gave no clear answer to. */
+export class ResolveAdChangeOutcome extends Domain.Command("ResolveAdChangeOutcome", {
+  events: [AdChangeOutcomeResolved],
+  input: {
+    outcome: AdChangeOutcome,
+    proposalId: AdChangeProposalId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, HumanSessionRequired, ProposalNotFound, AdChangeOutcomeKnown],
+}) {}
+
 export class RollbackAdChange extends Domain.Command("RollbackAdChange", {
   events: [AdChangeRollbackRequested, AdAccountCommittedSpendUpdated],
   input: {
@@ -340,6 +399,7 @@ export class RollbackAdChange extends Domain.Command("RollbackAdChange", {
 export class MarkAdChangeRolledBack extends Domain.Command("MarkAdChangeRolledBack", {
   events: [AdChangeRolledBack],
   input: {
+    liveVerifiedValue: Schema.optionalKey(Schema.String),
     proposalId: AdChangeProposalId,
     workspaceId: WorkspaceId,
   },
@@ -384,8 +444,10 @@ export const AdChangeProposalState = Schema.Union([
     currentValue: Schema.String,
     emergencyCapExempt: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     estimatedDailySpendDeltaCents: Schema.Int,
+    failureReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
     field: Schema.NonEmptyString,
     kind: AdChangeKind,
+    lastRollbackError: Schema.optionalKey(Schema.NullOr(Schema.String)),
     linkedPostId: NullablePostId,
     liveBudget: LiveBudget.pipe(Schema.withDecodingDefaultKey(Effect.succeed(UNREAD_BUDGET))),
     liveVerifiedValue: Schema.NullOr(Schema.String),
@@ -401,6 +463,7 @@ export const AdChangeProposalState = Schema.Union([
     rollbackInFlight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     /** The `seq` of the last event that asked for a rollback. An earlier one can't run any more. */
     rollbackRequestSeq: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    specJson: Schema.optionalKey(Schema.String),
     status: AdChangeStatus,
     targetRef: Schema.NonEmptyString,
     workspaceId: WorkspaceId,
@@ -439,10 +502,7 @@ export const commitmentRefOf = (change: {
 };
 
 /** The network's id for the budget a change moves. An older change only knows its target. */
-const budgetRefOf = (change: {
-  readonly liveBudget: { readonly budgetRef: string };
-  readonly targetRef: string;
-}): string => change.liveBudget.budgetRef || change.targetRef;
+export const budgetRefOf = (budgetRef: string, targetRef: string): string => budgetRef || targetRef;
 
 interface Proposer {
   readonly proposedByCredentialId?: string;
@@ -482,6 +542,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
     MarkAdChangeFailed,
     MarkAdChangeRolledBack,
     MarkAdChangeRollbackFailed,
+    ResolveAdChangeOutcome,
   ],
   decide: {
     MarkAdChangeFailed: Effect.fn(function* (state, command) {
@@ -505,6 +566,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           errorMessage: command.errorMessage,
           expectedTargetDailyBudgetCents,
           kind: state.kind,
+          ...(command.mayHaveRun === true ? { mayHaveRun: true as const } : {}),
           network: state.network,
           ...(state.previousTargetDailyBudgetCents !== undefined
             ? {
@@ -557,6 +619,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       return [
         new AdChangeRolledBack({
           adAccountId: state.adAccountId,
+          ...(command.liveVerifiedValue !== undefined
+            ? { liveVerifiedValue: command.liveVerifiedValue }
+            : {}),
           network: state.network,
           proposalId: command.proposalId,
           workspaceId: command.workspaceId,
@@ -619,10 +684,15 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeCurrentBudgetRead({
+          ...(command.budgetLevel !== undefined ? { budgetLevel: command.budgetLevel } : {}),
           budgetRef: command.budgetRef,
           campaignActive: command.campaignActive,
+          ...(command.canonicalTargetRef !== undefined
+            ? { canonicalTargetRef: command.canonicalTargetRef }
+            : {}),
           currentDailyBudgetCents: command.currentDailyBudgetCents,
           proposalId: command.proposalId,
+          ...(command.targetName !== undefined ? { targetName: command.targetName } : {}),
           workspaceId: command.workspaceId,
         }),
       ];
@@ -651,6 +721,32 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         }),
       ];
     }),
+    ResolveAdChangeOutcome: Effect.fn(function* (state, command) {
+      const actor = yield* requireInteractiveHumanOwner(
+        command.workspaceId,
+        "resolve an ad change outcome",
+      );
+
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
+        return yield* new ProposalNotFound();
+      }
+
+      if (state.status !== "outcomeUnknown") {
+        return yield* new AdChangeOutcomeKnown();
+      }
+
+      return [
+        new AdChangeOutcomeResolved({
+          adAccountId: state.adAccountId,
+          commitmentRef: commitmentRefOf(state),
+          network: state.network,
+          outcome: command.outcome,
+          proposalId: command.proposalId,
+          resolvedBy: actor.userId,
+          workspaceId: command.workspaceId,
+        }),
+      ];
+    }),
   },
   events: [AdChangeApproved, AdChangeRollbackRequested],
   evolve: {
@@ -663,6 +759,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
             commitmentRef: event.commitmentRef ?? "",
             emergencyCapExempt:
               event.kind === "pauseCampaign" || event.kind === "addNegativeKeyword",
+            failureReason: null,
             previousTargetDailyBudgetCents: event.previousTargetDailyBudgetCents,
             status: "approved" as const,
           }
@@ -676,10 +773,26 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
               dailyBudgetCents: event.currentDailyBudgetCents,
               runningDailyBudgetCents: event.campaignActive ? event.currentDailyBudgetCents : 0,
             },
+            targetRef: event.canonicalTargetRef ?? state.targetRef,
           }
         : state,
-    AdChangeExecutionFailed: (state) =>
-      state._tag === "Existing" ? { ...state, status: "failed" as const } : state,
+    AdChangeExecutionFailed: (state, event) =>
+      state._tag === "Existing"
+        ? {
+            ...state,
+            failureReason: event.errorMessage,
+            status: event.mayHaveRun === true ? ("outcomeUnknown" as const) : ("failed" as const),
+          }
+        : state,
+    AdChangeOutcomeResolved: (state, event) => {
+      if (state._tag !== "Existing") {
+        return state;
+      }
+
+      return event.outcome === "applied"
+        ? { ...state, failureReason: null, status: "verified" as const }
+        : { ...state, status: "failed" as const };
+    },
     AdChangeProposed: (_, event) => {
       const eventFields: { readonly [K in keyof AdChangeProposed]: AdChangeProposed[K] } = event;
 
@@ -700,9 +813,14 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
     },
     AdChangeRejected: (state) =>
       state._tag === "Existing" ? { ...state, status: "rejected" as const } : state,
-    AdChangeRollbackFailed: (state) =>
+    AdChangeRollbackFailed: (state, event) =>
       state._tag === "Existing"
-        ? { ...state, rollbackInFlight: false, status: "verified" as const }
+        ? {
+            ...state,
+            lastRollbackError: event.errorMessage,
+            rollbackInFlight: false,
+            status: "verified" as const,
+          }
         : state,
     AdChangeRollbackRequested: (state, event, { seq }) => {
       if (state._tag !== "Existing") {
@@ -720,14 +838,21 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return { ...state, rollbackInFlight: false, status: "rolledBack" as const };
     },
-    AdChangeRolledBack: (state) =>
+    AdChangeRolledBack: (state, event) =>
       state._tag === "Existing"
-        ? { ...state, rollbackInFlight: false, status: "rolledBack" as const }
+        ? {
+            ...state,
+            lastRollbackError: null,
+            liveVerifiedValue: event.liveVerifiedValue ?? state.liveVerifiedValue,
+            rollbackInFlight: false,
+            status: "rolledBack" as const,
+          }
         : state,
     AdChangeVerified: (state, event) =>
       state._tag === "Existing"
         ? {
             ...state,
+            failureReason: null,
             liveVerifiedValue: event.liveVerifiedValue,
             previousValueSnapshot: event.previousValueSnapshot,
             status: "verified" as const,
@@ -741,6 +866,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       state._tag !== "Existing" ||
       (state.status !== "approved" &&
         state.status !== "executing" &&
+        state.status !== "outcomeUnknown" &&
         state.status !== "verified") ||
       (state.approvedBy !== null &&
         (state.emergencyCapExempt ||
@@ -1039,6 +1165,9 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             proposalId: command.proposalId,
             proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
             proposedValue: existingProposal.proposedValue,
+            ...(existingProposal.specJson !== undefined
+              ? { specJson: existingProposal.specJson }
+              : {}),
             targetRef: existingProposal.targetRef,
             workspaceId: command.workspaceId,
           }),
@@ -1108,7 +1237,7 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
 }) {}
 
 /** Whether a status the ad network reported before a change was a running one. */
-const wasRunning = (previousValueSnapshot: string | null): boolean =>
+export const wasRunning = (previousValueSnapshot: string | null): boolean =>
   previousValueSnapshot === "ACTIVE" ||
   previousValueSnapshot === "ENABLED" ||
   previousValueSnapshot === "ENABLE";
@@ -1130,6 +1259,12 @@ const dailyBudgetRestoredBy = (change: ExistingProposal, dailyBudgetCapCents: nu
 
   return changesBudget ? change.proposedDailyBudgetCents : dailyBudgetCapCents;
 };
+
+/** What the campaign's budget is set to before a rollback, as far as the account knows. */
+export const dailyBudgetSetNow = (
+  countedDailyBudgetCents: number,
+  proposedDailyBudgetCents: number,
+): number => (countedDailyBudgetCents > 0 ? countedDailyBudgetCents : proposedDailyBudgetCents);
 
 /** Refuses a rollback that adds spend past the owner's caps and limits of today. */
 const requireRollbackAllowed = Effect.fnUntraced(function* (
@@ -1174,16 +1309,23 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
 
       const connectedAccount = yield* requireWritableAccount(account.state, command.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
-      const commitmentRef = commitmentRefOf(existingProposal);
-      const budgetRef = budgetRefOf(existingProposal);
+      const { targetRef } = existingProposal;
+      // The proof of this decision settles every field of what it doesn't look inside.
+      const commitmentRef = commitmentRefOf({
+        commitmentRef: existingProposal.commitmentRef,
+        kind: existingProposal.kind,
+        previousValueSnapshot,
+        targetRef,
+      });
+      const budgetRef = budgetRefOf(existingProposal.liveBudget.budgetRef, targetRef);
       const changedBudget = existingProposal.kind === "updateBudget";
       // What the campaign holds now, not what this change once set: a later one may have lowered or
       // paused it since.
       const dailyBudgetBeforeRollback = dailyBudgetOf(budgets, commitmentRef);
-      const budgetSetNow =
-        dailyBudgetBeforeRollback > 0
-          ? dailyBudgetBeforeRollback
-          : existingProposal.proposedDailyBudgetCents;
+      const budgetSetNow = dailyBudgetSetNow(
+        dailyBudgetBeforeRollback,
+        existingProposal.proposedDailyBudgetCents,
+      );
       const restoredDailyBudgetCents = dailyBudgetRestoredBy(
         existingProposal,
         connectedAccount.ceiling.dailyBudgetCapCents,
@@ -1194,9 +1336,10 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
         : restoredDailyBudgetCents > 0;
 
       // Until the rollback ran, the campaign counts for the higher budget, as for an approval.
-      const targetDailyBudgetCents = addsSpend
-        ? higherDailyBudget(dailyBudgetBeforeRollback, restoredDailyBudgetCents)
-        : dailyBudgetBeforeRollback;
+      const targetDailyBudgetCents = higherDailyBudget(
+        dailyBudgetBeforeRollback,
+        restoredDailyBudgetCents,
+      );
       const committedDailyBudgetCents = totalDailyBudgetWhile(
         budgets,
         commitmentRef,

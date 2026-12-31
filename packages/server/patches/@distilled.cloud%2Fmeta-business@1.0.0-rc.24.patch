@@ -1,0 +1,34 @@
+diff --git a/lib/services/meta-business.d.ts b/lib/services/meta-business.d.ts
+index 55610c0c1b102711433f30e251d1737482970eb5..8c6e2c24a89887b360f1185fd3c9ec99501f345b 100644
+--- a/lib/services/meta-business.d.ts
++++ b/lib/services/meta-business.d.ts
+@@ -3408,6 +3408,8 @@ export interface AdCreative {
+     category_media_source?: string | undefined;
+     collaborative_ads_lsb_image_bank_id?: string | undefined;
+     contextual_multi_ads?: AdCreativeContextualMultiAds | undefined;
++    // Added by Peal: the ID of a creative that exists already, which `POST /act_{id}/ads` takes.
++    creative_id?: string | undefined;
+     creative_sourcing_spec?: AdCreativeSourcingSpec | undefined;
+     degrees_of_freedom_spec?: AdCreativeDegreesOfFreedomSpec | undefined;
+     destination_set_id?: string | undefined;
+diff --git a/src/services/meta-business.ts b/src/services/meta-business.ts
+index 09ba930e6c52a335d6c3d64116630491f71e1d9f..bfce0a9c8e800c5741621cde5884ac58103db684 100644
+--- a/src/services/meta-business.ts
++++ b/src/services/meta-business.ts
+@@ -3963,6 +3963,8 @@ export interface AdCreative {
+   category_media_source?: string | undefined;
+   collaborative_ads_lsb_image_bank_id?: string | undefined;
+   contextual_multi_ads?: AdCreativeContextualMultiAds | undefined;
++  // Added by Peal: the ID of a creative that exists already, which `POST /act_{id}/ads` takes.
++  creative_id?: string | undefined;
+   creative_sourcing_spec?: AdCreativeSourcingSpec | undefined;
+   degrees_of_freedom_spec?: AdCreativeDegreesOfFreedomSpec | undefined;
+   destination_set_id?: string | undefined;
+@@ -106886,6 +106888,7 @@ function __c779(j: number): any {
+           category_media_source: S.optional(S.String),
+           collaborative_ads_lsb_image_bank_id: S.optional(S.String),
+           contextual_multi_ads: S.optional(__S(24918, __c778, 22)),
++          creative_id: S.optional(S.String),
+           creative_sourcing_spec: S.optional(__S(24923, __c778, 27)),
+           degrees_of_freedom_spec: S.optional(__S(24927, __c778, 31)),
+           destination_set_id: S.optional(S.String),

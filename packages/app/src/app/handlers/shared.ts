@@ -24,6 +24,7 @@ import {
   ThreadsPlaceSchema,
   TikTokCreatorInfoSchema,
 } from "../../api/PealBackendClient.ts";
+import { BoostDraft, BoostDraftField, emptyBoostDraft } from "../../features/ads/BoostDraft.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   readWorkspaceLocalMeta,
@@ -31,6 +32,8 @@ import {
   saveWorkspaceLocalMeta,
 } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
+import { ChartRange, LoadedTrend, TrendOutcome, TrendRequest } from "../../state/AnalyticsTrend.ts";
+import { ReviewBatchDetail } from "../../state/ReviewBatchDetail.ts";
 import {
   ReviewPart,
   ReviewTarget,
@@ -78,6 +81,7 @@ import {
   overlayClosePatch,
 } from "../AppHelpers.ts";
 import { DEFAULT_LIST_PAGE_SIZE } from "../ListWindow.ts";
+import { PaidPlan } from "../PlanIntent.ts";
 import { formatDateTimeInZone, resolveTimeZoneName } from "../ScheduleTime.ts";
 
 const SettingsNavLiteral = Schema.Literals([
@@ -286,7 +290,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     periodOffset: Schema.Finite,
     range: Schema.Literals(["week", "month"]),
   },
-  ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
+  ChangedBoostDraft: { field: BoostDraftField, value: Schema.String },
+  ChangedChartRange: { range: ChartRange },
   ChangedCommandQuery: { query: Schema.String },
   ChangedComposerFirstComment: { value: Schema.String },
   ChangedComposerInstagramFormat: { format: Schema.Literals(["feed", "reel", "story"]) },
@@ -659,7 +664,26 @@ export const AppMessage = UiSchema.TaggedEnum({
   RevokedInvitation: { invitationId: Schema.String },
   RevokedOAuthApp: { appId: Schema.String },
   RevokedOAuthGrant: { grantId: Schema.String },
+  RequestedReviewBatchLink: { reviewBatchId: Schema.String },
+  ResolvedAdOutcome: {
+    outcome: Schema.Literals(["applied", "notApplied"]),
+    proposalId: Schema.String,
+  },
+  ResolvedAnalyticsTrend: { outcome: TrendOutcome, request: TrendRequest },
+  RetriedAnalyticsTrend: {},
+  RetriedReviewBatchDetail: { reviewBatchId: Schema.String },
+  ReviewBatchDetailLoaded: {
+    /** Whether the link is in the clipboard. */
+    copied: Schema.Boolean,
+    detail: ReviewBatchDetail,
+    error: Schema.NullOr(Schema.String),
+    reviewBatchId: Schema.String,
+    /** Someone pressed Copy link, rather than opened the answers. */
+    wantsLink: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
   RevokedReviewBatch: { reviewBatchId: Schema.String },
+  ToggledReviewBatch: { reviewBatchId: Schema.String },
   RevokedSession: { sessionId: Schema.String },
   RolledBackAdProposal: { proposalId: Schema.String },
   RotatedScimToken: {},
@@ -795,6 +819,8 @@ export const AppModel = Schema.Struct({
   analyticsConsent: AnalyticsConsent,
   analyticsConsentUserId: Schema.NullOr(Schema.String),
   analyticsMetric: Schema.Literals(["impressions", "engagements", "views"]),
+  /** The last daily results that came back, and what they were asked for. */
+  analyticsTrend: Schema.NullOr(LoadedTrend),
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
   analyticsVisibleCount: Schema.Int,
   apiKeyPreset: Schema.Literals(["all", "readOnly", "restricted"]),
@@ -816,14 +842,17 @@ export const AppModel = Schema.Struct({
   authTwoFactorUseBackup: Schema.Boolean,
   blueskyAppPassword: Schema.String,
   blueskyIdentifier: Schema.String,
+  boostDraft: BoostDraft,
   boostPostId: Schema.NullOr(Schema.String),
   browserOnline: Schema.Boolean,
   byoXClientIdDraft: Schema.String,
   byoXClientSecretDraft: Schema.String,
   calendarPeriodOffset: Schema.Finite,
   calendarRange: Schema.Literals(["week", "month"]),
-  chartRange: Schema.Literals(["7d", "14d", "30d"]),
-  checkoutConfirmTier: Schema.Literals(["pro", "agency", "scale"]),
+  chartRange: ChartRange,
+  checkoutConfirmTier: PaidPlan,
+  /** The plan a new account came to buy, until its billing page opens. */
+  checkoutIntent: Schema.NullOr(PaidPlan),
   checkoutTermsAccepted: Schema.Boolean,
   commandPaletteOpen: Schema.Boolean,
   commandQuery: Schema.String,
@@ -862,6 +891,8 @@ export const AppModel = Schema.Struct({
   devLogSearch: Schema.String,
   devLogStatusFilter: Schema.Literals(["all", "2xx", "errors"]),
   erasureCompleted: Schema.Boolean,
+  /** The review link whose answers are open. */
+  expandedReviewBatchId: Schema.NullOr(Schema.String),
   expandedDevLogId: Schema.NullOr(Schema.String),
   githubAuthEnabled: Schema.Boolean,
   googleAuthEnabled: Schema.Boolean,
@@ -925,6 +956,8 @@ export const AppModel = Schema.Struct({
   recoveryCodes: Schema.Array(Schema.String),
   revealTokenLabel: Schema.String,
   revealTokenValue: Schema.String,
+  /** Every answer in full and the link itself, by review link. Kept in memory: a link is a secret. */
+  reviewBatchDetails: Schema.Record(Schema.String, ReviewBatchDetail),
   reviewCommentDrafts: Schema.Record(Schema.String, Schema.String),
   reviewerName: Schema.String,
   route: AppRoute,
@@ -947,6 +980,7 @@ export const AppModel = Schema.Struct({
   toasts: Schema.Array(ToastItemSchema),
   /** Toasts of the workspace itself that were dismissed. See `workspaceToastsOf`. */
   dismissedToastIds: Schema.Array(Schema.String),
+  trendAttempt: Schema.Int,
   twoFactorSetupCode: Schema.String,
   twoFactorSetupError: Schema.NullOr(Schema.String),
   uploadAltText: Schema.String,
@@ -1928,12 +1962,18 @@ export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
 });
 
 export const resetListWindowsPatch = {
+  analyticsTrend: null,
   analyticsVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  boostDraft: emptyBoostDraft,
+  boostPostId: null,
+  checkoutIntent: null,
   composerMediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  expandedReviewBatchId: null,
   mediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
   pinnedMediaAssetId: null,
   pinnedPublishPostId: null,
   publishVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  reviewBatchDetails: {},
 } as const;
 
 /**
@@ -1969,10 +2009,13 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   authTwoFactorUseBackup: false,
   blueskyAppPassword: "",
   blueskyIdentifier: "",
+  analyticsTrend: null,
+  boostDraft: emptyBoostDraft,
   boostPostId: null,
   byoXClientIdDraft: "",
   byoXClientSecretDraft: "",
   checkoutConfirmTier: "pro" as const,
+  checkoutIntent: null,
   checkoutTermsAccepted: false,
   composerBaselineDraft: makeDefaultComposerDraft([]),
   composerDraft: makeDefaultComposerDraft([]),
@@ -1990,6 +2033,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   deleteAccountPassword: "",
   dismissedToastIds: [],
   erasureCompleted: false,
+  expandedReviewBatchId: null,
   inviteEmail: "",
   mobileMenuOpen: false,
   modalSubmitting: false,
@@ -2010,6 +2054,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   recoveryCodes: [],
   revealTokenLabel: "",
   revealTokenValue: "",
+  reviewBatchDetails: {},
   reviewCommentDrafts: {},
   reviewerName: "",
   samlCertificateDraft: "",

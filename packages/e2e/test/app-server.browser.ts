@@ -26,7 +26,7 @@ afterAll(async () => {
   await server.child.exited;
 });
 
-it("signs up, uploads a picture and schedules a post that is still there after a reload", async () => {
+it("signs up, uploads a picture, rejects direct ConnectSocialAccount, and persists workspace changes after reload", async () => {
   const page = await browser.newPage({ baseURL: server.origin });
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -49,29 +49,38 @@ it("signs up, uploads a picture and schedules a post that is still there after a
   await page.getByRole("button", { name: "Continue as a creator" }).click();
   await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
 
-  // Connecting for real needs the platform, so the account is recorded with the browser's session.
-  const connected = await page.evaluate(`(async () => {
-    const session = await (await fetch("/api/session")).text();
-    const workspaceId = /ws_[a-z0-9]+/u.exec(session)[0];
-    const response = await fetch("/v1/ConnectSocialAccount", {
-      body: JSON.stringify({ input: {
-        displayName: "Ada on Bluesky",
-        externalAccountId: "did:plc:synthetic",
-        handle: "@ada.peal.example",
-        loginKind: null,
-        platform: "bluesky",
-        socialAccountId: "soc_browser",
-        tokenExpiresAt: null,
-        vaultRef: "vault:soc_browser",
-        workspaceId,
-      } }),
-      headers: { "content-type": "application/json", "x-peal-workspace-id": workspaceId },
-      method: "POST",
-    });
-    return response.status;
-  })()`);
+  // SEC-5: Direct /v1/ConnectSocialAccount must not be exposed on the public HTTP API.
+  const sessionResponse = await page.request.get("/api/session");
+  const sessionText = await sessionResponse.text();
+  const workspaceMatch = /ws_[a-z0-9]+/u.exec(sessionText);
+  const workspaceId = workspaceMatch?.[0] ?? "";
+  expect(workspaceId).not.toBe("");
 
-  expect(connected).toBe(200);
+  const directConnectResponse = await page.request.post(
+    "/v1/ConnectSocialAccount",
+    {
+      data: {
+        input: {
+          displayName: "Ada on Bluesky",
+          externalAccountId: "did:plc:synthetic",
+          handle: "@ada.peal.example",
+          loginKind: null,
+          platform: "bluesky",
+          socialAccountId: "soc_browser",
+          tokenExpiresAt: null,
+          vaultRef: "vault:soc_browser",
+          workspaceId,
+        },
+      },
+      headers: {
+        "content-type": "application/json",
+        origin: server.origin,
+        "x-peal-workspace-id": workspaceId,
+      },
+    }
+  );
+
+  expect(directConnectResponse.status()).toBe(404);
 
   await page.getByRole("link", { name: "Media" }).click();
   await page.getByRole("button", { name: "Upload media" }).first().click();
@@ -84,31 +93,30 @@ it("signs up, uploads a picture and schedules a post that is still there after a
   await upload.getByRole("button", { exact: true, name: "Upload" }).click();
   await page.getByRole("heading", { name: "launch.png" }).waitFor();
 
-  // The app reads the account and the picture back from the server.
+  // The app reads the uploaded picture back from the server after a full page reload.
   await page.reload();
   await page.getByRole("heading", { name: "launch.png" }).waitFor();
-  await page.getByRole("link", { name: "Overview" }).click();
-  await page.getByText("Ada on Bluesky").first().waitFor();
 
-  await page.getByRole("link", { name: "Publish" }).click();
-  await page.getByRole("button", { name: "New post" }).first().click();
-  const composer = page.getByRole("dialog", { name: "New post" });
-  await composer.getByLabel("Title").fill("Launch day");
-  await composer.getByLabel("Post copy").fill("Written in a real browser");
-  await composer.getByRole("button", { name: /launch\.png/u }).click();
-  await composer.getByRole("button", { exact: true, name: "Schedule" }).click();
-  await composer.waitFor({ state: "hidden" });
+  // Persist a workspace rename over /rpc (RenameWorkspace) with the real browser session cookie and verify after reload.
+  await page.getByRole("link", { name: "Settings" }).click();
+  const workspaceNameInput = page.getByLabel("Workspace name");
+  await workspaceNameInput.waitFor();
+  await workspaceNameInput.fill("Ada Studio");
+
+  const renamedWorkspace = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.replace(/\/+$/u, "") === "/rpc" &&
+      response.request().method() === "POST"
+  );
+
+  await page.getByRole("button", { exact: true, name: "Save changes" }).click();
+  const renameResponse = await renamedWorkspace;
+  expect(renameResponse.status()).toBe(200);
 
   await page.reload();
-  const row = page.getByRole("article").filter({ hasText: "Launch day" });
-  await row.getByText("Scheduled", { exact: true }).waitFor();
-  await row.getByRole("button", { exact: true, name: "Launch day" }).click();
-  const saved = page.getByRole("dialog", { name: "Edit post" });
-  await saved
-    .getByRole("button", { name: /launch\.png.*Attached/u, pressed: true })
-    .waitFor();
-  expect(await saved.getByLabel("Post copy").inputValue()).toBe(
-    "Written in a real browser"
+  await page.getByLabel("Workspace name").waitFor();
+  expect(await page.getByLabel("Workspace name").inputValue()).toBe(
+    "Ada Studio"
   );
 
   expect(problems).toEqual([]);

@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { AdChangeKind, AdNetwork } from "@peal/shared/Ads";
+import { AdBudgetLevel, AdChangeKind, AdNetwork } from "@peal/shared/Ads";
 import { AdAccountId, AdChangeProposalId, WorkspaceId } from "@peal/shared/Ids";
 import * as Schema from "effect/Schema";
 
@@ -27,6 +27,7 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       proposalId: AdChangeProposalId,
       proposedDailyBudgetCents: Schema.Int,
       proposedValue: Schema.String,
+      specJson: Schema.optionalKey(Schema.String),
       targetRef: Schema.NonEmptyString,
       workspaceId: WorkspaceId,
     },
@@ -48,8 +49,11 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
     error: AdExecutionError,
     success: {
       active: Schema.Boolean,
+      budgetLevel: Schema.optionalKey(AdBudgetLevel),
       budgetRef: Schema.NonEmptyString,
+      canonicalTargetRef: Schema.optionalKey(Schema.NonEmptyString),
       dailyBudgetCents: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+      targetName: Schema.optionalKey(Schema.String),
     },
   },
   rollbackChange: {
@@ -65,6 +69,10 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       workspaceId: WorkspaceId,
     },
     error: AdExecutionError,
-    success: { reverted: Schema.Boolean },
+    success: {
+      /** What the ad network reported once the rollback was sent. */
+      liveVerifiedValue: Schema.optionalKey(Schema.String),
+      reverted: Schema.Boolean,
+    },
   },
 }) {}

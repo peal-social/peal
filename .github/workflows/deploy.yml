@@ -834,7 +834,7 @@ jobs:
           fi
 
           status=0
-          report="$(bun run --silent test:live --publish 2>&1)" || status=$?
+          report="$(bun run --silent test:live --publish --publish-target=bluesky:pealsandbox.bsky.social 2>&1)" || status=$?
           {
             echo "### Platform connections on staging"
             echo ""

@@ -102,17 +102,41 @@ export interface LiveVerificationResult {
   readonly verified: boolean;
 }
 
+export const organicMetricFields = [
+  "avgWatchTimeMs",
+  "clicks",
+  "comments",
+  "completionRate",
+  "impressions",
+  "likes",
+  "quotes",
+  "reach",
+  "saves",
+  "shares",
+  "views",
+  "watchTimeMs",
+] as const;
+export type OrganicMetricField = (typeof organicMetricFields)[number];
+
 export interface NativePostMetricRow {
   readonly avgWatchTimeMs?: number | null;
+  /** The post's text as the network returns it, of any length. */
+  readonly caption?: string | null;
   readonly clicks: number | null;
   readonly comments: number | null;
   readonly completionRate?: number | null;
   readonly externalPostId: string;
+  /**
+   * Fields the network reports but could not be read this time, so their `null` says nothing. The
+   * count stored before stays.
+   */
+  readonly failedMetricFields?: readonly OrganicMetricField[];
   readonly impressions: number | null;
   readonly likes: number | null;
   readonly permalink: string;
   readonly platform: SocialPlatform;
   readonly publishedAtIso: string;
+  readonly quotes?: number | null;
   readonly reach: number | null;
   readonly saves: number | null;
   readonly shares: number | null;
@@ -504,6 +528,14 @@ export const isPreFlightDnsLookupError = (error: DistilledErrorInput): boolean =
   return false;
 };
 
+const GRAPH_TOKEN_ERROR_CODES: ReadonlySet<number> = new Set([102, 190]);
+/** "Invalid parameter": Meta's answer for a post or a metric that has no insights at all. */
+const GRAPH_NO_INSIGHTS_ERROR_CODE = 100;
+
+const GraphErrorSchema = Schema.Struct({
+  body: Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) }),
+});
+
 export const classifyDistilledError = (
   platform: SocialPlatform,
   error: DistilledErrorInput,
@@ -519,6 +551,14 @@ export const classifyDistilledError = (
 
   if (isPreFlightDnsLookupError(error)) {
     return new SocialAdapterError({ kind: "pre_publish_error", platform, reason });
+  }
+
+  const maybeGraphError = Schema.decodeUnknownOption(GraphErrorSchema)(error);
+  if (
+    Option.isSome(maybeGraphError) &&
+    GRAPH_TOKEN_ERROR_CODES.has(maybeGraphError.value.body.error.code)
+  ) {
+    return new SocialAdapterError({ kind: "auth_expired", platform, reason });
   }
 
   const semanticLower = extractSemanticErrorText(reason, structured);
@@ -579,6 +619,69 @@ export const runDistilled = <
     Effect.provideService(HttpClient.HttpClient, httpClient),
     Effect.provide(credentials),
     Effect.mapError((error) => classifyDistilledError(platform, error)),
+  );
+
+type InsightsFailure = "NoInsights" | "NotRead" | "TokenRejected";
+
+/**
+ * Meta answers HTTP 400 for a rejected token, a reached request limit and a post without insights
+ * alike, so only its error code tells them apart.
+ */
+const classifyInsightsFailure = (error: DistilledErrorInput): InsightsFailure => {
+  const maybeGraphError = Schema.decodeUnknownOption(GraphErrorSchema)(error);
+  if (Option.isSome(maybeGraphError)) {
+    const { code } = maybeGraphError.value.body.error;
+    if (GRAPH_TOKEN_ERROR_CODES.has(code)) {
+      return "TokenRejected";
+    }
+
+    return code === GRAPH_NO_INSIGHTS_ERROR_CODE ? "NoInsights" : "NotRead";
+  }
+
+  const tag = Option.getOrUndefined(
+    Schema.decodeUnknownOption(StructuredDistilledErrorSchema)(error),
+  )?._tag;
+
+  return tag === "Unauthorized" ? "TokenRejected" : "NotRead";
+};
+
+export interface InsightRows<Row> {
+  readonly failedMetricFields: readonly OrganicMetricField[];
+  readonly rows: readonly Row[];
+}
+
+/**
+ * Reads the numbers of posts that were already listed. A failure costs only `metricFields`, except
+ * a rejected token, which fails the whole read.
+ */
+export const readInsightRows = <
+  Row,
+  E extends DistilledErrorInput,
+  C,
+  CE extends DistilledErrorInput = never,
+>(input: {
+  readonly credentials: Layer.Layer<C, CE>;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly metricFields: readonly OrganicMetricField[];
+  readonly platform: SocialPlatform;
+  readonly request: Effect.Effect<readonly Row[], E, C | HttpClient.HttpClient>;
+}): Effect.Effect<InsightRows<Row>, SocialAdapterError> =>
+  input.request.pipe(
+    Effect.provideService(HttpClient.HttpClient, input.httpClient),
+    Effect.provide(input.credentials),
+    Effect.matchEffect({
+      onFailure: (error) => {
+        const failure = classifyInsightsFailure(error);
+
+        return failure === "TokenRejected"
+          ? Effect.fail(classifyDistilledError(input.platform, error))
+          : Effect.succeed({
+              failedMetricFields: failure === "NotRead" ? input.metricFields : [],
+              rows: [],
+            });
+      },
+      onSuccess: (rows) => Effect.succeed({ failedMetricFields: [], rows }),
+    }),
   );
 
 /**

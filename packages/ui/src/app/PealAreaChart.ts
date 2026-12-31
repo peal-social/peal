@@ -1,4 +1,5 @@
 import * as Array from "effect/Array";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { formatCompactCount } from "../tokens/format.ts";
@@ -6,8 +7,9 @@ import { pealSegmented } from "./PealSegmented.ts";
 
 export interface PealAreaChartPoint {
   readonly label: string;
-  readonly primary: number;
-  readonly secondary?: number;
+  /** `null` leaves a gap: the value isn't known, which is not the same as `0`. */
+  readonly primary: number | null;
+  readonly secondary?: number | null;
 }
 
 export interface PealChartMetricTab<M> {
@@ -18,7 +20,7 @@ export interface PealChartMetricTab<M> {
   readonly value: string;
 }
 
-export interface PealAreaChartOptions<M> {
+export interface PealAreaChartOptions<M, R = never> {
   readonly activeRange?: "7d" | "14d" | "30d";
   readonly className?: string;
   readonly formatValue?: (value: number) => string;
@@ -30,6 +32,8 @@ export interface PealAreaChartOptions<M> {
   readonly points: readonly PealAreaChartPoint[];
   readonly primaryColor?: string;
   readonly primaryLabel: string;
+  /** Says why there is no line to draw. The metric and range can still be changed. */
+  readonly placeholder?: View.Content<M, R>;
   readonly secondaryColor?: string;
   readonly secondaryLabel?: string;
   readonly tabs?: readonly PealChartMetricTab<M>[];
@@ -66,6 +70,36 @@ const buildSmoothLinePath = (coords: readonly Coord[]): string => {
 
   return path;
 };
+
+/** The stretches of the line between its gaps. */
+const splitAtGaps = (coords: readonly (Coord | undefined)[]): readonly (readonly Coord[])[] => {
+  const stretches: Coord[][] = [];
+  let stretch: Coord[] | undefined;
+  for (const coord of coords) {
+    if (coord === undefined) {
+      stretch = undefined;
+    } else if (stretch === undefined) {
+      stretch = [coord];
+      stretches.push(stretch);
+    } else {
+      stretch.push(coord);
+    }
+  }
+
+  return stretches;
+};
+
+/** A value with a gap on both sides has no line to belong to, so it is drawn as a dot. */
+const buildLineWithGaps = (coords: readonly (Coord | undefined)[]): string =>
+  splitAtGaps(coords)
+    .map((stretch) => `${buildSmoothLinePath(stretch)}${stretch.length === 1 ? " h0.01" : ""}`)
+    .join(" ");
+
+const buildAreaWithGaps = (coords: readonly (Coord | undefined)[], baselineY: number): string =>
+  splitAtGaps(coords)
+    .filter((stretch) => stretch.length > 1)
+    .map((stretch) => buildAreaPath(stretch, baselineY))
+    .join(" ");
 
 const buildAreaPath = (coords: readonly Coord[], baselineY: number): string => {
   const [first] = coords;
@@ -181,10 +215,10 @@ interface ChartPlotContext<M> {
   readonly padTop: number;
   readonly padX: number;
   readonly primaryColor: string;
-  readonly primaryCoords: readonly Coord[];
+  readonly primaryCoords: readonly (Coord | undefined)[];
   readonly primaryReadout: string;
   readonly secondaryColor: string;
-  readonly secondaryCoords: readonly Coord[];
+  readonly secondaryCoords: readonly (Coord | undefined)[];
   readonly secondaryReadout: string;
   readonly singlePrimaryCoord: Coord | undefined;
   readonly singleSecondaryCoord: Coord | undefined;
@@ -270,7 +304,7 @@ const CHART_BASELINE_Y = CHART_PAD_TOP + CHART_PLOT_HEIGHT;
 const buildChartScale = (points: readonly PealAreaChartPoint[]) => {
   const maxVal = Math.max(
     1,
-    ...points.map((point) => Math.max(point.primary, point.secondary ?? 0)),
+    ...points.map((point) => Math.max(point.primary ?? 0, point.secondary ?? 0)),
   );
   const gridStep = niceGridStep(maxVal);
   const niceMax = gridStep * GRID_STEPS;
@@ -289,18 +323,33 @@ const buildChartScale = (points: readonly PealAreaChartPoint[]) => {
   };
 };
 
+const readoutOf = (
+  value: number | null | undefined,
+  formatter: (value: number) => string,
+): string => (value === null || value === undefined ? "—" : formatter(value));
+
+const coordOf = (
+  value: number | null | undefined,
+  { left, yOf }: { readonly left: number; readonly yOf: (value: number) => number },
+): Coord | undefined =>
+  value === null || value === undefined ? undefined : { x: left, y: yOf(value) };
+
 const resolveChartReadouts = (
   points: readonly PealAreaChartPoint[],
   activePoint: PealAreaChartPoint | undefined,
   formatter: (value: number) => string,
 ) => {
-  const primaryTotal = points.reduce((sum, point) => sum + point.primary, 0);
+  const primaryTotal = points.reduce((sum, point) => sum + (point.primary ?? 0), 0);
   const secondaryTotal = points.reduce((sum, point) => sum + (point.secondary ?? 0), 0);
 
   return {
-    primaryReadout: formatter(activePoint === undefined ? primaryTotal : activePoint.primary),
-    secondaryReadout: formatter(
-      activePoint === undefined ? secondaryTotal : (activePoint.secondary ?? 0),
+    primaryReadout: readoutOf(
+      activePoint === undefined ? primaryTotal : activePoint.primary,
+      formatter,
+    ),
+    secondaryReadout: readoutOf(
+      activePoint === undefined ? secondaryTotal : activePoint.secondary,
+      formatter,
     ),
   };
 };
@@ -308,12 +357,15 @@ const resolveChartReadouts = (
 const resolveSinglePointDots = (
   pointCount: number,
   hasSecondary: boolean,
-  primaryCoords: readonly Coord[],
-  secondaryCoords: readonly Coord[],
+  primaryCoords: readonly (Coord | undefined)[],
+  secondaryCoords: readonly (Coord | undefined)[],
 ) => ({
   singlePrimaryCoord: pointCount === 1 ? primaryCoords[0] : undefined,
   singleSecondaryCoord: pointCount === 1 && hasSecondary ? secondaryCoords[0] : undefined,
 });
+
+const itemAt = <Item>(items: readonly Item[], index: number | null): Item | undefined =>
+  index === null ? undefined : items[index];
 
 const buildChartPlotContext = <M>(
   options: PealAreaChartOptions<M>,
@@ -326,17 +378,16 @@ const buildChartPlotContext = <M>(
     options.secondaryLabel !== undefined &&
     options.points.some((point) => point.secondary !== undefined);
   const { gridValues, xOf, yOf } = buildChartScale(options.points);
-  const primaryCoords: readonly Coord[] = options.points.map((point, index) => ({
-    x: xOf(index),
-    y: yOf(point.primary),
-  }));
-  const secondaryCoords: readonly Coord[] = hasSecondary
-    ? options.points.map((point, index) => ({ x: xOf(index), y: yOf(point.secondary ?? 0) }))
+  const primaryCoords = options.points.map((point, index) =>
+    coordOf(point.primary, { left: xOf(index), yOf }),
+  );
+  const secondaryCoords = hasSecondary
+    ? options.points.map((point, index) => coordOf(point.secondary, { left: xOf(index), yOf }))
     : [];
   const activeIdx = resolveActiveIndex(options.hoveredIndex, options.points.length);
-  const activePoint = activeIdx === null ? undefined : options.points[activeIdx];
-  const activePrimaryCoord = activeIdx === null ? undefined : primaryCoords[activeIdx];
-  const activeSecondaryCoord = activeIdx === null ? undefined : secondaryCoords[activeIdx];
+  const activePoint = itemAt(options.points, activeIdx);
+  const activePrimaryCoord = itemAt(primaryCoords, activeIdx);
+  const activeSecondaryCoord = itemAt(secondaryCoords, activeIdx);
   const { primaryReadout, secondaryReadout } = resolveChartReadouts(
     options.points,
     activePoint,
@@ -374,7 +425,7 @@ const buildChartPlotContext = <M>(
     singlePrimaryCoord,
     singleSecondaryCoord,
     tooltipStyle: computeTooltipStyle(
-      activePrimaryCoord,
+      activePrimaryCoord ?? activeSecondaryCoord,
       activeSecondaryCoord,
       CHART_WIDTH,
       CHART_HEIGHT,
@@ -415,36 +466,50 @@ const renderChartTabStrip = <M>(
     .children(options.tabs.map((tab) => renderMetricTab(h, tab, { allTabsInteractive, hidePlot })));
 };
 
+const renderRangeSwitch = <M>(
+  h: Html.H<M>,
+  {
+    activeRange,
+    idPrefix,
+  }: { readonly activeRange?: "7d" | "14d" | "30d"; readonly idPrefix: string },
+  onSelectRange: (range: "7d" | "14d" | "30d") => M,
+) =>
+  pealSegmented(h, {
+    ariaLabel: "Chart time range",
+    items: ranges.map((range) => ({ children: [range], id: range })),
+    key: `${idPrefix}-range`,
+    onSelect: onSelectRange,
+    value: activeRange ?? "14d",
+  });
+
 const renderChartHeader = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
   const { options } = context;
   const onSelectRange = options.onSelectRange;
 
-  return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-    h.div
-      .class(
-        "flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
-      )
-      .children(
-        !context.hasTabs &&
-          h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
-        h.span
-          .class("inline-flex items-center gap-2")
-          .children(renderSeriesLegendSwatch(h, context.primaryColor), options.primaryLabel),
-        context.hasSecondary &&
-          options.secondaryLabel !== undefined &&
+  return h.div
+    .class("flex flex-wrap items-center justify-between gap-3")
+    .children(
+      h.div
+        .class(
+          "flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
+        )
+        .children(
+          !context.hasTabs &&
+            h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
           h.span
             .class("inline-flex items-center gap-2")
-            .children(renderSeriesLegendSwatch(h, context.secondaryColor), options.secondaryLabel),
-      ),
-    onSelectRange !== undefined &&
-      pealSegmented(h, {
-        ariaLabel: "Chart time range",
-        items: ranges.map((range) => ({ children: [range], id: range })),
-        key: `${options.idPrefix}-range`,
-        onSelect: onSelectRange,
-        value: options.activeRange ?? "14d",
-      }),
-  );
+            .children(renderSeriesLegendSwatch(h, context.primaryColor), options.primaryLabel),
+          context.hasSecondary &&
+            options.secondaryLabel !== undefined &&
+            h.span
+              .class("inline-flex items-center gap-2")
+              .children(
+                renderSeriesLegendSwatch(h, context.secondaryColor),
+                options.secondaryLabel,
+              ),
+        ),
+      onSelectRange !== undefined && renderRangeSwitch(h, options, onSelectRange),
+    );
 };
 
 const renderGradientStops = <M>(
@@ -478,8 +543,10 @@ const renderChartGradientDefs = <M>(h: Html.H<M>, context: ChartPlotContext<M>) 
         .children(...renderGradientStops(h, { color: context.secondaryColor, topOpacity: "0.16" })),
   );
 
-const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
-  h.svg
+const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
+  const activeCoord = context.activePrimaryCoord ?? context.activeSecondaryCoord;
+
+  return h.svg
     .attrs({
       "aria-label": context.options.title,
       preserveAspectRatio: "none",
@@ -507,16 +574,16 @@ const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
       }),
       context.hasSecondary &&
         h.path.attrs({
-          d: buildAreaPath(context.secondaryCoords, context.baselineY),
+          d: buildAreaWithGaps(context.secondaryCoords, context.baselineY),
           fill: `url(#${context.options.idPrefix}-grad-secondary)`,
         }),
       h.path.attrs({
-        d: buildAreaPath(context.primaryCoords, context.baselineY),
+        d: buildAreaWithGaps(context.primaryCoords, context.baselineY),
         fill: `url(#${context.options.idPrefix}-grad-primary)`,
       }),
       context.hasSecondary &&
         h.path.attrs({
-          d: buildSmoothLinePath(context.secondaryCoords),
+          d: buildLineWithGaps(context.secondaryCoords),
           fill: "none",
           stroke: context.secondaryColor,
           "stroke-linecap": "round",
@@ -524,31 +591,32 @@ const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
           "vector-effect": "non-scaling-stroke",
         }),
       h.path.attrs({
-        d: buildSmoothLinePath(context.primaryCoords),
+        d: buildLineWithGaps(context.primaryCoords),
         fill: "none",
         stroke: context.primaryColor,
         "stroke-linecap": "round",
         "stroke-width": "2",
         "vector-effect": "non-scaling-stroke",
       }),
-      context.activePrimaryCoord !== undefined &&
+      activeCoord !== undefined &&
         h.line.class("text-gray-400 dark:text-obsidian-500").attrs({
           stroke: "currentColor",
           "stroke-dasharray": "2 2",
           "stroke-width": "1",
           "vector-effect": "non-scaling-stroke",
-          x1: context.activePrimaryCoord.x.toFixed(1),
-          x2: context.activePrimaryCoord.x.toFixed(1),
+          x1: activeCoord.x.toFixed(1),
+          x2: activeCoord.x.toFixed(1),
           y1: String(context.padTop),
           y2: String(context.baselineY),
         }),
     );
+};
 
 const formatHitBandAriaLabel = <M>(
   context: ChartPlotContext<M>,
   point: PealAreaChartPoint,
 ): string => {
-  const base = `${point.label}: ${context.options.primaryLabel} ${context.formatter(point.primary)}`;
+  const base = `${point.label}: ${context.options.primaryLabel} ${readoutOf(point.primary, context.formatter)}`;
   if (
     !context.hasSecondary ||
     context.options.secondaryLabel === undefined ||
@@ -557,7 +625,7 @@ const formatHitBandAriaLabel = <M>(
     return base;
   }
 
-  return `${base}, ${context.options.secondaryLabel} ${context.formatter(point.secondary)}`;
+  return `${base}, ${context.options.secondaryLabel} ${readoutOf(point.secondary, context.formatter)}`;
 };
 
 const renderChartHitBand = <M>(
@@ -632,7 +700,7 @@ const renderSeriesPointDot = <M>(
 };
 
 const renderActiveTooltip = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
-  if (context.activePoint === undefined || context.activePrimaryCoord === undefined) {
+  if (context.activePoint === undefined || context.tooltipStyle === "") {
     return false;
   }
 
@@ -761,12 +829,30 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
   );
 };
 
+const renderChartPlaceholder = <M, R>(
+  h: Html.H<M>,
+  options: PealAreaChartOptions<M, R>,
+  placeholder: View.Content<M, R>,
+) =>
+  h.div
+    .class("space-y-6 p-6")
+    .children(
+      options.onSelectRange !== undefined &&
+        h.div
+          .class("flex justify-end")
+          .children(renderRangeSwitch(h, options, options.onSelectRange)),
+      placeholder,
+    );
+
 /**
  * Pure Effect UI interactive SVG area chart:
  * supports integrated metric-tab headers directly atop the plot (zero detached KPI clutter),
  * smooth cubic gradients, labelled hairline gridlines, hover scrubbing cursor, and `7d`/`14d`/`30d` toggle.
  */
-export const pealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>) => {
+export const pealAreaChart = <M, R = never>(
+  h: Html.H<M>,
+  { placeholder, ...options }: PealAreaChartOptions<M, R>,
+) => {
   const hidePlot = options.hidePlot === true;
   const hasTabs = options.tabs !== undefined && Array.isReadonlyArrayNonEmpty(options.tabs);
   const allTabsInteractive =
@@ -783,6 +869,9 @@ export const pealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
     )
     .children(
       renderChartTabStrip(h, options, { allTabsInteractive, hidePlot }),
-      !hidePlot && renderChartPlot(h, options, hasTabs),
+      !hidePlot &&
+        (placeholder === undefined
+          ? renderChartPlot(h, options, hasTabs)
+          : renderChartPlaceholder(h, options, placeholder)),
     );
 };

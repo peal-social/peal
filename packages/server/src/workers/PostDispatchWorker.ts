@@ -21,6 +21,7 @@ import {
 } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { coverMediaIdOf, TargetOptionsSchema } from "@peal/shared/TargetOptions";
+import { maxTargetWarningLength, maxTargetWarnings } from "@peal/shared/WebhookEvents";
 import { xLinksIn } from "@peal/shared/XLinks";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -56,6 +57,7 @@ import { takeOwnerMail } from "../mail/UserMail.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import type { JobId } from "./JobIds.ts";
@@ -64,6 +66,7 @@ import {
   findJob,
   liveVerificationJobId,
   publishJobId,
+  publishTargetRetryJobId,
   webhookJobId,
 } from "./JobIds.ts";
 import { runInSlots } from "./JobSlots.ts";
@@ -306,6 +309,7 @@ interface ResolvedPublishTarget {
   readonly mediaValidationError?: string;
   readonly missingMediaIds?: readonly string[];
   readonly platform: SocialPlatform;
+  readonly prePublishWarnings?: readonly string[];
   readonly socialAccountId: string;
   readonly targetId: string;
   readonly targetOptions?: TargetOptions;
@@ -367,6 +371,7 @@ const resolveAssetMedia = (input: {
 export const PublishJobPayloadSchema = Schema.fromJsonString(
   Schema.Struct({
     postId: Schema.String,
+    retryTargetIds: Schema.optionalKey(Schema.Array(Schema.String)),
     targets: Schema.optionalKey(Schema.Array(PublishTargetPayloadSchema)),
     workspaceId: Schema.String,
   }),
@@ -541,20 +546,22 @@ interface PublishFailure {
   readonly unconfirmed: boolean;
 }
 
-/** Emails the owners once about a post, whatever number of its accounts failed in this round. */
-const notifyPublishFailures = (input: {
-  readonly failures: readonly PublishFailure[];
+/** Sends one throttled publishing alert email to every workspace owner. */
+const sendOwnerPostAlertMail = (input: {
+  readonly buildEmail: (context: {
+    readonly postUrl: string;
+    readonly workspaceName: string;
+  }) => Parameters<Mailer["Service"]["send"]>[0]["email"];
+  readonly idempotencyKeyParts: readonly string[];
+  readonly listOwnersFailureMessage: string;
   readonly postId: string;
+  readonly sendFailureMessage: string;
+  readonly sendOperation: string;
   readonly workspaceId: string;
 }): Effect.Effect<void, never, OperationalStore> =>
   Effect.gen(function* () {
     const maybeMailer = yield* Effect.serviceOption(Mailer);
-    // Owners get one email when their accounts are paused, not one for every post that was waiting.
-    const failures = input.failures
-      .filter((failure) => failure.failureReason !== PAUSED_ACCOUNT_REASON)
-      .toSorted((left, right) => left.targetId.localeCompare(right.targetId));
-    const [first] = failures;
-    if (Option.isNone(maybeMailer) || first === undefined) {
+    if (Option.isNone(maybeMailer)) {
       return;
     }
 
@@ -568,7 +575,7 @@ const notifyPublishFailures = (input: {
       orElseWarnWorkerFailure({
         entityId: input.postId,
         fallback: () => [] as readonly string[],
-        message: "Failed to list workspace owner emails for publish failure alert",
+        message: input.listOwnersFailureMessage,
         operation: "list_owner_emails",
         worker: "post-dispatch",
         workspaceId: input.workspaceId,
@@ -576,6 +583,8 @@ const notifyPublishFailures = (input: {
     );
 
     const workspaceName = yield* workspaceDisplayName(input.workspaceId);
+    const email = input.buildEmail({ postUrl, workspaceName });
+
     yield* Effect.forEach(
       owners,
       (to) =>
@@ -592,33 +601,15 @@ const notifyPublishFailures = (input: {
           }
 
           yield* maybeMailer.value.send({
-            email: {
-              failures,
-              kind: "postPublishFailed",
-              postPreview: first.postPreview.slice(0, 140),
-              postUrl,
-              workspaceName,
-            },
-            // The provider refuses a key it has seen with another text, so the key covers it.
-            idempotencyKey: compositeKey(
-              "post-failed",
-              input.workspaceId,
-              input.postId,
-              ...failures.flatMap((failure) => [
-                failure.targetId,
-                failure.unconfirmed ? "u" : "f",
-                failure.failureReason,
-                failure.postPreview,
-              ]),
-              to,
-            ),
+            email,
+            idempotencyKey: compositeKey(...input.idempotencyKeyParts, to),
             to,
           });
         }).pipe(
           catchAndWarnWorkerFailure({
             entityId: input.postId,
-            message: "Failed to send publish failure alert email",
-            operation: "send_publish_failure_email",
+            message: input.sendFailureMessage,
+            operation: input.sendOperation,
             worker: "post-dispatch",
             workspaceId: input.workspaceId,
           }),
@@ -626,6 +617,96 @@ const notifyPublishFailures = (input: {
       { concurrency: 4, discard: true },
     );
   });
+
+/** Emails the owners once about a post, whatever number of its accounts failed in this round. */
+const notifyPublishFailures = (input: {
+  readonly failures: readonly PublishFailure[];
+  readonly postId: string;
+  readonly workspaceId: string;
+}): Effect.Effect<void, never, OperationalStore> => {
+  // Owners get one email when their accounts are paused, not one for every post that was waiting.
+  const failures = input.failures
+    .filter((failure) => failure.failureReason !== PAUSED_ACCOUNT_REASON)
+    .toSorted((left, right) => left.targetId.localeCompare(right.targetId));
+  const [first] = failures;
+  if (first === undefined) {
+    return Effect.void;
+  }
+
+  return sendOwnerPostAlertMail({
+    buildEmail: ({ postUrl, workspaceName }) => ({
+      failures,
+      kind: "postPublishFailed",
+      postPreview: first.postPreview.slice(0, 140),
+      postUrl,
+      workspaceName,
+    }),
+    // The provider refuses a key it has seen with another text, so the key covers it.
+    idempotencyKeyParts: [
+      "post-failed",
+      input.workspaceId,
+      input.postId,
+      ...failures.flatMap((failure) => [
+        failure.targetId,
+        failure.unconfirmed ? "u" : "f",
+        failure.failureReason,
+        failure.postPreview,
+      ]),
+    ],
+    listOwnersFailureMessage: "Failed to list workspace owner emails for publish failure alert",
+    postId: input.postId,
+    sendFailureMessage: "Failed to send publish failure alert email",
+    sendOperation: "send_publish_failure_email",
+    workspaceId: input.workspaceId,
+  });
+};
+
+/** A target that went out live with non-fatal warnings, as its owners read about it. */
+interface PublishWarningAlert {
+  readonly platform: SocialPlatform;
+  readonly postPreview: string;
+  readonly targetId: string;
+  readonly warnings: readonly string[];
+}
+
+/** Emails the owners once about a post that went out with non-fatal warnings. */
+const notifyPublishWarnings = (input: {
+  readonly postId: string;
+  readonly warnings: readonly PublishWarningAlert[];
+  readonly workspaceId: string;
+}): Effect.Effect<void, never, OperationalStore> => {
+  const warnings = input.warnings
+    .filter((entry) => Array.isReadonlyArrayNonEmpty(entry.warnings))
+    .toSorted((left, right) => left.targetId.localeCompare(right.targetId));
+  const [first] = warnings;
+  if (first === undefined) {
+    return Effect.void;
+  }
+
+  return sendOwnerPostAlertMail({
+    buildEmail: ({ postUrl, workspaceName }) => ({
+      kind: "postPublishWarnings",
+      postPreview: first.postPreview.slice(0, 140),
+      postUrl,
+      targets: warnings.map(({ platform, warnings: messages }) => ({
+        platform,
+        warnings: messages,
+      })),
+      workspaceName,
+    }),
+    idempotencyKeyParts: [
+      "post-warnings",
+      input.workspaceId,
+      input.postId,
+      ...warnings.flatMap((entry) => [entry.targetId, entry.postPreview, ...entry.warnings]),
+    ],
+    listOwnersFailureMessage: "Failed to list workspace owner emails for publish warning alert",
+    postId: input.postId,
+    sendFailureMessage: "Failed to send publish warning alert email",
+    sendOperation: "send_publish_warning_email",
+    workspaceId: input.workspaceId,
+  });
+};
 
 interface TargetPartSpec {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
@@ -735,7 +816,73 @@ interface ExpiredTargetSpec {
 interface TargetFollowUpResolution {
   readonly extraParts: readonly string[] | undefined;
   readonly firstComment: string | undefined;
+  readonly prePublishWarnings: readonly string[];
 }
+
+const resolveUnsupportedFollowUp = (input: {
+  readonly explicitFirstComment: string;
+  readonly nonEmptyExtraParts: readonly string[];
+  readonly platform: SocialPlatform;
+}): TargetFollowUpResolution => ({
+  extraParts: undefined,
+  firstComment: undefined,
+  prePublishWarnings: [
+    ...(input.explicitFirstComment.length > 0
+      ? [`${input.platform} does not support first comments; firstComment was not posted.`]
+      : []),
+    ...(Array.isReadonlyArrayNonEmpty(input.nonEmptyExtraParts)
+      ? [
+          `${input.platform} does not support follow-up parts; ${String(input.nonEmptyExtraParts.length)} extra part(s) were not posted.`,
+        ]
+      : []),
+  ],
+});
+
+const resolveCommentFollowUp = (input: {
+  readonly explicitFirstComment: string;
+  readonly nonEmptyExtraParts: readonly string[];
+  readonly platform: SocialPlatform;
+  readonly rawExtraParts: readonly string[] | undefined;
+}): TargetFollowUpResolution => {
+  if (input.explicitFirstComment.length > 0) {
+    return {
+      extraParts: undefined,
+      firstComment: input.explicitFirstComment,
+      prePublishWarnings: Array.isReadonlyArrayNonEmpty(input.nonEmptyExtraParts)
+        ? [
+            `${input.platform} supports only one first comment; ${String(input.nonEmptyExtraParts.length)} extra part(s) were not posted.`,
+          ]
+        : [],
+    };
+  }
+
+  if (input.platform === "youtube") {
+    return {
+      extraParts: undefined,
+      firstComment: undefined,
+      prePublishWarnings: Array.isReadonlyArrayNonEmpty(input.nonEmptyExtraParts)
+        ? [
+            "Extra post parts are not posted as a YouTube comment; set firstComment on the YouTube target instead.",
+          ]
+        : [],
+    };
+  }
+
+  const secondPartText = input.rawExtraParts?.[0]?.trim() ?? "";
+  const droppedParts = (input.rawExtraParts ?? [])
+    .slice(1)
+    .filter((part) => part.trim().length > 0);
+
+  return {
+    extraParts: undefined,
+    firstComment: secondPartText.length > 0 ? secondPartText : undefined,
+    prePublishWarnings: Array.isReadonlyArrayNonEmpty(droppedParts)
+      ? [
+          `${input.platform} supports only one first comment; ${String(droppedParts.length)} extra part(s) from part #3 onward were not posted.`,
+        ]
+      : [],
+  };
+};
 
 const resolveTargetFollowUp = (
   spec: {
@@ -746,29 +893,31 @@ const resolveTargetFollowUp = (
   rawExtraParts: readonly string[] | undefined,
 ): TargetFollowUpResolution => {
   const explicitFirstComment = spec.firstComment?.trim() ?? "";
-  const isCommentFollowUpPlatform =
-    rulesFor(spec.platform, spec.options).followUps?.kind === "comment";
+  const followUps = rulesFor(spec.platform, spec.options).followUps;
+  const nonEmptyExtraParts = (rawExtraParts ?? []).filter((part) => part.trim().length > 0);
 
-  if (explicitFirstComment.length > 0) {
-    return {
-      extraParts: isCommentFollowUpPlatform ? undefined : rawExtraParts,
-      firstComment: explicitFirstComment,
-    };
+  if (followUps === undefined) {
+    return resolveUnsupportedFollowUp({
+      explicitFirstComment,
+      nonEmptyExtraParts,
+      platform: spec.platform,
+    });
   }
 
-  if (spec.platform === "youtube") {
-    return { extraParts: undefined, firstComment: undefined };
+  if (followUps.kind === "comment") {
+    return resolveCommentFollowUp({
+      explicitFirstComment,
+      nonEmptyExtraParts,
+      platform: spec.platform,
+      rawExtraParts,
+    });
   }
 
-  if (isCommentFollowUpPlatform) {
-    const secondPartText = rawExtraParts?.[0]?.trim() ?? "";
-    return {
-      extraParts: undefined,
-      firstComment: secondPartText.length > 0 ? secondPartText : undefined,
-    };
-  }
-
-  return { extraParts: rawExtraParts, firstComment: undefined };
+  return {
+    extraParts: rawExtraParts,
+    firstComment: explicitFirstComment.length > 0 ? explicitFirstComment : undefined,
+    prePublishWarnings: [],
+  };
 };
 
 const extractTargetTextParts = (
@@ -789,9 +938,12 @@ const extractTargetTextParts = (
   const primaryText = effectiveParts[0]?.text ?? postSummary?.previewText ?? "";
   const rawExtraParts =
     effectiveParts.length > 1 ? effectiveParts.slice(1).map((part) => part.text) : undefined;
-  const { extraParts, firstComment } = resolveTargetFollowUp(spec, rawExtraParts);
+  const { extraParts, firstComment, prePublishWarnings } = resolveTargetFollowUp(
+    spec,
+    rawExtraParts,
+  );
 
-  return { effectiveParts, extraParts, firstComment, primaryText };
+  return { effectiveParts, extraParts, firstComment, prePublishWarnings, primaryText };
 };
 
 const resolveExpiredTargetTextAndMedia = (
@@ -964,6 +1116,46 @@ const evaluateXPublishPrecheck = (input: {
   return { kind: "allow" };
 };
 
+const nonEmptyWarnings = (
+  warnings: readonly string[] | undefined,
+): readonly string[] | undefined =>
+  warnings !== undefined && Array.isReadonlyArrayNonEmpty(warnings) ? warnings : undefined;
+
+const attemptRecordTargetOutcome = (input: {
+  readonly command: RecordTargetOutcome;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly peal: typeof PealApi.Client.Service;
+}): Effect.Effect<
+  { readonly ok: true } | { readonly errorTag: string; readonly ok: false; readonly reason: string }
+> =>
+  Effect.gen(function* () {
+    const exit = yield* input.peal
+      .RecordTargetOutcome(input.command, { headers: input.headers })
+      .pipe(Effect.result, Effect.exit);
+
+    if (Exit.isSuccess(exit)) {
+      if (Result.isSuccess(exit.value)) {
+        return { ok: true } as const;
+      }
+
+      return {
+        errorTag: exit.value.failure._tag,
+        ok: false,
+        reason: String(exit.value.failure),
+      } as const;
+    }
+
+    if (Cause.hasInterruptsOnly(exit.cause)) {
+      return yield* Effect.failCause(exit.cause);
+    }
+
+    return {
+      errorTag: "RecordTargetOutcomeDefect",
+      ok: false,
+      reason: Cause.pretty(exit.cause),
+    } as const;
+  });
+
 const recordOutcomeWithRetry = (input: {
   readonly failureReason: string | null;
   readonly headers: Readonly<Record<string, string>>;
@@ -974,6 +1166,7 @@ const recordOutcomeWithRetry = (input: {
   readonly postId: PostId;
   readonly status: "failed" | "published" | "unconfirmed";
   readonly targetId: PostTargetId;
+  readonly warnings?: readonly string[] | undefined;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<
   { readonly ok: true } | { readonly errorTag: string; readonly ok: false; readonly reason: string }
@@ -981,37 +1174,31 @@ const recordOutcomeWithRetry = (input: {
   Effect.gen(function* () {
     let lastErrorTag = "RecordTargetOutcomeFailed";
     let lastReason = "Failed to record the target outcome";
+    const warnings = nonEmptyWarnings(input.warnings);
+    const command = new RecordTargetOutcome({
+      failureReason: input.failureReason,
+      liveVerification: input.liveVerification,
+      permalink: input.permalink,
+      platformPostId: input.platformPostId,
+      postId: input.postId,
+      status: input.status,
+      targetId: input.targetId,
+      ...(warnings !== undefined ? { warnings } : {}),
+      workspaceId: input.workspaceId,
+    });
 
     for (let attempt = 0; attempt <= RECORD_OUTCOME_BACKOFF_MS.length; attempt += 1) {
-      const exit = yield* input.peal
-        .RecordTargetOutcome(
-          new RecordTargetOutcome({
-            failureReason: input.failureReason,
-            liveVerification: input.liveVerification,
-            permalink: input.permalink,
-            platformPostId: input.platformPostId,
-            postId: input.postId,
-            status: input.status,
-            targetId: input.targetId,
-            workspaceId: input.workspaceId,
-          }),
-          { headers: input.headers },
-        )
-        .pipe(Effect.result, Effect.exit);
-
-      if (Exit.isSuccess(exit)) {
-        if (Result.isSuccess(exit.value)) {
-          return { ok: true } as const;
-        }
-        lastErrorTag = exit.value.failure._tag;
-        lastReason = String(exit.value.failure);
-      } else {
-        if (Cause.hasInterruptsOnly(exit.cause)) {
-          return yield* Effect.failCause(exit.cause);
-        }
-        lastErrorTag = "RecordTargetOutcomeDefect";
-        lastReason = Cause.pretty(exit.cause);
+      const outcome = yield* attemptRecordTargetOutcome({
+        command,
+        headers: input.headers,
+        peal: input.peal,
+      });
+      if (outcome.ok) {
+        return outcome;
       }
+
+      lastErrorTag = outcome.errorTag;
+      lastReason = outcome.reason;
 
       const delayMs = RECORD_OUTCOME_BACKOFF_MS[attempt];
       if (delayMs !== undefined) {
@@ -1354,7 +1541,13 @@ const settleExpiredFinalAttemptJobs = (input: {
         }
 
         const settledStatuses = extractSettledTargetStatuses(postSummary);
-        const targetSpecs = postSummary.targets ?? [];
+        const allTargetSpecs = postSummary.targets ?? [];
+        const retryTargetIdSet =
+          parsed.retryTargetIds !== undefined ? new Set(parsed.retryTargetIds) : undefined;
+        const targetSpecs =
+          retryTargetIdSet !== undefined
+            ? allTargetSpecs.filter((spec) => retryTargetIdSet.has(spec.targetId))
+            : allTargetSpecs;
         const uniqueMediaIds = collectUniqueTargetMediaIds(targetSpecs, postSummary.parts);
         const mediaLookup = yield* loadExpiredJobMediaUrls(
           input.store,
@@ -1449,79 +1642,116 @@ const resolvePayloadTarget = (
   };
 };
 
+const loadTargetMediaOutcomes = (input: {
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
+  readonly store: OperationalStore["Service"];
+  readonly uniqueMediaIds: readonly string[];
+  readonly workspaceId: string;
+}): Effect.Effect<ReadonlyMap<string, MediaLookupOutcome>> =>
+  Effect.gen(function* () {
+    const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
+    if (Array.isReadonlyArrayEmpty(input.uniqueMediaIds)) {
+      return mediaOutcomesById;
+    }
+
+    const assetsResult = yield* input.store
+      .listMediaAssetsByIds(input.workspaceId, input.uniqueMediaIds)
+      .pipe(Effect.result);
+
+    if (Result.isFailure(assetsResult)) {
+      yield* warnWorkerFailure({
+        entityId: input.uniqueMediaIds.join(","),
+        errorTag: assetsResult.failure._tag,
+        message: "Failed to load media asset metadata during publish dispatch",
+        operation: "list_media_assets_by_ids",
+        reason: assetsResult.failure.reason,
+        worker: "post-dispatch",
+        workspaceId: input.workspaceId,
+      });
+      for (const mediaId of input.uniqueMediaIds) {
+        mediaOutcomesById.set(mediaId, {
+          kind: "transient_error",
+          reason: `Media store unavailable while loading ${mediaId}: ${assetsResult.failure.reason}`,
+        });
+      }
+
+      return mediaOutcomesById;
+    }
+
+    const assetsById = new Map<string, MediaAssetRecord>(
+      assetsResult.success.map((asset) => [asset.mediaAssetId, asset]),
+    );
+
+    const resolvedList = yield* Effect.forEach(
+      input.uniqueMediaIds,
+      (mediaId) =>
+        Effect.gen(function* () {
+          const asset = assetsById.get(mediaId);
+          if (asset === undefined) {
+            return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
+          }
+
+          return [
+            mediaId,
+            yield* resolveAssetMedia({
+              asset,
+              maybeConfig: input.maybeConfig,
+              maybeMediaStorage: input.maybeMediaStorage,
+            }),
+          ] as const;
+        }),
+      { concurrency: 4 },
+    );
+
+    for (const [mediaId, outcome] of resolvedList) {
+      mediaOutcomesById.set(mediaId, outcome);
+    }
+
+    return mediaOutcomesById;
+  });
+
 /** The targets of a post as the workspace holds it, with an address for each media file. */
 const resolvePostTargets = (input: {
   readonly isDone: (targetId: string) => boolean;
   readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
   readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
   readonly postSummary: typeof PostSummary.Type | undefined;
+  readonly retryTargetIds?: readonly string[] | undefined;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<readonly ResolvedPublishTarget[]> =>
   Effect.gen(function* () {
-    const { isDone, maybeConfig, maybeMediaStorage, postSummary, store, workspaceId } = input;
-    const targetSpecs = postSummary?.targets ?? [];
+    const {
+      isDone,
+      maybeConfig,
+      maybeMediaStorage,
+      postSummary,
+      retryTargetIds,
+      store,
+      workspaceId,
+    } = input;
+    const allTargetSpecs = postSummary?.targets ?? [];
+    const retryTargetIdSet = retryTargetIds !== undefined ? new Set(retryTargetIds) : undefined;
+    const targetSpecs =
+      retryTargetIdSet !== undefined
+        ? allTargetSpecs.filter((spec) => retryTargetIdSet.has(spec.targetId))
+        : allTargetSpecs;
     const activeTargetSpecs = targetSpecs.filter((spec) => !isDone(spec.targetId));
     // Deduplicate and pre-resolve all unique media asset IDs once per post in parallel
     // instead of re-fetching and re-presigning the same media asset per target platform.
     const uniqueMediaIds = collectUniqueTargetMediaIds(activeTargetSpecs, postSummary?.parts);
-
-    const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
-    if (uniqueMediaIds.length > 0) {
-      const assetsResult = yield* store
-        .listMediaAssetsByIds(workspaceId, uniqueMediaIds)
-        .pipe(Effect.result);
-
-      if (Result.isFailure(assetsResult)) {
-        yield* warnWorkerFailure({
-          entityId: uniqueMediaIds.join(","),
-          errorTag: assetsResult.failure._tag,
-          message: "Failed to load media asset metadata during publish dispatch",
-          operation: "list_media_assets_by_ids",
-          reason: assetsResult.failure.reason,
-          worker: "post-dispatch",
-          workspaceId,
-        });
-        for (const mediaId of uniqueMediaIds) {
-          mediaOutcomesById.set(mediaId, {
-            kind: "transient_error",
-            reason: `Media store unavailable while loading ${mediaId}: ${assetsResult.failure.reason}`,
-          });
-        }
-      } else {
-        const assetsById = new Map<string, MediaAssetRecord>();
-        for (const asset of assetsResult.success) {
-          assetsById.set(asset.mediaAssetId, asset);
-        }
-
-        const resolvedList = yield* Effect.forEach(
-          uniqueMediaIds,
-          (mediaId) =>
-            Effect.gen(function* () {
-              const asset = assetsById.get(mediaId);
-              if (asset === undefined) {
-                return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
-              }
-
-              return [
-                mediaId,
-                yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
-              ] as const;
-            }),
-          { concurrency: 4 },
-        );
-
-        for (const [mediaId, outcome] of resolvedList) {
-          mediaOutcomesById.set(mediaId, outcome);
-        }
-      }
-    }
+    const mediaOutcomesById = yield* loadTargetMediaOutcomes({
+      maybeConfig,
+      maybeMediaStorage,
+      store,
+      uniqueMediaIds,
+      workspaceId,
+    });
 
     return targetSpecs.map((spec) => {
-      const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
-        spec,
-        postSummary,
-      );
+      const { effectiveParts, extraParts, firstComment, prePublishWarnings, primaryText } =
+        extractTargetTextParts(spec, postSummary);
       const skipMediaCheck = isDone(spec.targetId);
       const attachmentResolution = resolveTargetMediaAttachments(
         effectiveParts,
@@ -1534,6 +1764,7 @@ const resolvePostTargets = (input: {
         ...attachmentResolution,
         ...(firstComment !== undefined ? { firstComment } : {}),
         platform: spec.platform,
+        ...(Array.isReadonlyArrayNonEmpty(prePublishWarnings) ? { prePublishWarnings } : {}),
         socialAccountId: spec.socialAccountId,
         targetId: spec.targetId,
         ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
@@ -1652,6 +1883,11 @@ const startPublishing = (input: {
 }): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     const { headers, job, parsed, peal, postSummary, store } = input;
+    // A single-target retry job was already moved to "publishing" by `TargetRetried` without
+    // resetting sibling failed targets; calling `StartPostPublishing` would reset those siblings.
+    if (parsed.retryTargetIds !== undefined) {
+      return true;
+    }
     // An earlier turn of this job started the post, even when the list of posts doesn't say so yet.
     if (job.lastError === TURN_OVER_REASON) {
       return true;
@@ -1768,7 +2004,19 @@ interface EarlierTurns {
 const readDoneTargets = (
   postSummary: PostSummarySnapshot | undefined,
   earlier: EarlierTurns | undefined,
+  authoritativeTargetStatuses?: ReadonlyMap<string, string>,
 ) => {
+  if (authoritativeTargetStatuses !== undefined) {
+    const hasFailedEarlier = (targetId: string) =>
+      authoritativeTargetStatuses.get(targetId) === "failed" ||
+      earlier?.outcomes.has(targetId) === true;
+
+    return {
+      hasFailedEarlier,
+      isDone: (targetId: string) => authoritativeTargetStatuses.get(targetId) !== "pending",
+    };
+  }
+
   // The list of posts can be a moment behind the turn that just ended.
   const statuses = new Map([
     ...extractSettledTargetStatuses(postSummary),
@@ -1858,6 +2106,7 @@ export const runPostDispatchOnce = (
     const registry = yield* SocialAdapterRegistry;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const maybeCommitted = yield* Effect.serviceOption(CommittedDomain);
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
 
@@ -1969,6 +2218,79 @@ export const runPostDispatchOnce = (
         }
 
         return Option.some(postsView?.posts[parsed.postId]);
+      });
+
+    const loadRetryAuthoritativeState = (input: {
+      readonly job: ScheduledJobRecord;
+      readonly parsed: PublishJobPayload;
+      readonly postId: PostId;
+      readonly postSummary: typeof PostSummary.Type | undefined;
+    }) =>
+      Effect.gen(function* () {
+        if (input.parsed.retryTargetIds === undefined || Option.isNone(maybeCommitted)) {
+          return {
+            authoritativeTargetStatuses: undefined,
+            deferred: false as const,
+            effectiveSummary: input.postSummary,
+          };
+        }
+
+        const committedRead = yield* maybeCommitted.value.post(input.postId).pipe(
+          Effect.map((state) => ({ ok: true as const, state })),
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            () => Effect.succeed({ ok: false as const }),
+          ),
+        );
+        if (!committedRead.ok) {
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* store
+            .failJob({
+              expectedAttempts: input.job.attempts,
+              jobId: input.job.id,
+              reason: "Authoritative post state unavailable for retry job",
+              retryAtMs: nowMs + 1_000,
+              workspaceId: input.job.workspaceId,
+            })
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: input.job.id,
+                message: "Failed to defer retry publishPost job after committed post read error",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: input.parsed.workspaceId,
+              }),
+            );
+          retriedJobs += 1;
+
+          return {
+            authoritativeTargetStatuses: undefined,
+            deferred: true as const,
+            effectiveSummary: input.postSummary,
+          };
+        }
+
+        if (committedRead.state._tag !== "Existing") {
+          return {
+            authoritativeTargetStatuses: undefined,
+            deferred: false as const,
+            effectiveSummary: input.postSummary,
+          };
+        }
+
+        return {
+          authoritativeTargetStatuses: new Map(
+            Object.entries(committedRead.state.targets).map(([targetId, delivery]) => [
+              targetId,
+              delivery.status,
+            ]),
+          ),
+          deferred: false as const,
+          effectiveSummary:
+            input.postSummary !== undefined
+              ? { ...input.postSummary, status: committedRead.state.status }
+              : undefined,
+        };
       });
 
     /** Ends the job of a post that must not go out, such as one cancelled after it was scheduled. */
@@ -2139,8 +2461,24 @@ export const runPostDispatchOnce = (
           const postSummary = loaded.value;
           const earlier = earlierTurns.get(job.id);
           earlierTurns.delete(job.id);
-          const { hasFailedEarlier, isDone } = readDoneTargets(postSummary, earlier);
-          if (yield* endSkippedJob(job, parsed, postSummary)) {
+
+          const retryAuthority = yield* loadRetryAuthoritativeState({
+            job,
+            parsed,
+            postId,
+            postSummary,
+          });
+          if (retryAuthority.deferred) {
+            return;
+          }
+
+          const { authoritativeTargetStatuses, effectiveSummary } = retryAuthority;
+          const { hasFailedEarlier, isDone } = readDoneTargets(
+            effectiveSummary,
+            earlier,
+            authoritativeTargetStatuses,
+          );
+          if (yield* endSkippedJob(job, parsed, effectiveSummary)) {
             return;
           }
 
@@ -2152,6 +2490,9 @@ export const runPostDispatchOnce = (
                   maybeConfig,
                   maybeMediaStorage,
                   postSummary,
+                  ...(parsed.retryTargetIds !== undefined
+                    ? { retryTargetIds: parsed.retryTargetIds }
+                    : {}),
                   store,
                   workspaceId: parsed.workspaceId,
                 });
@@ -2217,6 +2558,7 @@ export const runPostDispatchOnce = (
           let lastTransientReason = "";
           let leaveJobRunningForLeaseRecovery = false;
           const deferredFailures: DeferredTargetFailure[] = [];
+          const publishedWarnings: PublishWarningAlert[] = [];
 
           const turn = yield* startPublishTurn({
             holder,
@@ -2617,15 +2959,17 @@ export const runPostDispatchOnce = (
                     ? undefined
                     : target.firstComment;
 
+                  const prePublishWarnings: string[] = [...(target.prePublishWarnings ?? [])];
                   if (shouldSkipFirstComment) {
+                    const missingScopeWarning =
+                      "First comment not posted. Reconnect this account to allow Peal to post comments.";
+                    prePublishWarnings.push(missingScopeWarning);
                     yield* warnWorkerFailure({
                       entityId: target.targetId,
                       errorTag: "MissingFirstCommentScope",
-                      message:
-                        "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                      message: missingScopeWarning,
                       operation: "first_comment_scope_missing",
-                      reason:
-                        "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                      reason: missingScopeWarning,
                       worker: "post-dispatch",
                       workspaceId: parsed.workspaceId,
                     });
@@ -2748,7 +3092,14 @@ export const runPostDispatchOnce = (
                     });
                     const outcome = publishResult.success;
                     publishedTargets += 1;
-                    if (outcome.warnings.length > 0) {
+                    const allWarnings = [...prePublishWarnings, ...outcome.warnings]
+                      .flatMap((warning) => {
+                        const trimmed = redactMemberReason(warning).trim();
+
+                        return trimmed.length > 0 ? [trimmed.slice(0, maxTargetWarningLength)] : [];
+                      })
+                      .slice(0, maxTargetWarnings);
+                    if (Array.isReadonlyArrayNonEmpty(outcome.warnings)) {
                       yield* warnWorkerFailure({
                         entityId: target.targetId,
                         errorTag: "AdapterPublishWarning",
@@ -2787,8 +3138,20 @@ export const runPostDispatchOnce = (
                       postId,
                       status: "published",
                       targetId,
+                      ...(Array.isReadonlyArrayNonEmpty(allWarnings)
+                        ? { warnings: allWarnings }
+                        : {}),
                       workspaceId,
                     });
+
+                    if (recordOutcome.ok && Array.isReadonlyArrayNonEmpty(allWarnings)) {
+                      publishedWarnings.push({
+                        platform: target.platform,
+                        postPreview: target.text,
+                        targetId: target.targetId,
+                        warnings: allWarnings,
+                      });
+                    }
 
                     if (!recordOutcome.ok) {
                       yield* warnWorkerFailure({
@@ -3125,6 +3488,14 @@ export const runPostDispatchOnce = (
               workspaceId: parsed.workspaceId,
             });
           }
+
+          // Alert owners for targets that already published live with warnings on this attempt,
+          // even when a sibling target hit a transient error and rescheduled the job.
+          yield* notifyPublishWarnings({
+            postId: parsed.postId,
+            warnings: publishedWarnings,
+            workspaceId: parsed.workspaceId,
+          });
         }).pipe(
           isolateWorkerItemDefect({
             entityId: job.id,
@@ -3359,8 +3730,13 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
       }),
       enqueueScheduledPublish: Effect.fn(function* (args) {
         const runAtMs = DateTime.toEpochMillis(args.scheduledAt);
+        const retryTargetIds =
+          args.retryTargetIds !== undefined && Array.isReadonlyArrayNonEmpty(args.retryTargetIds)
+            ? args.retryTargetIds
+            : undefined;
         const payloadJson = yield* Schema.encodeEffect(PublishJobPayloadSchema)({
           postId: args.postId,
+          ...(retryTargetIds !== undefined ? { retryTargetIds } : {}),
           workspaceId: args.workspaceId,
         }).pipe(
           orElseWarnWorkerFailure({
@@ -3373,13 +3749,23 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           }),
         );
 
-        yield* enqueueJobOnce(store, publishJobId(args.workspaceId, args.postId), {
+        const jobId =
+          retryTargetIds !== undefined
+            ? publishTargetRetryJobId({
+                postId: args.postId,
+                round: args.round ?? 1,
+                targetId: retryTargetIds[0],
+                workspaceId: args.workspaceId,
+              })
+            : publishJobId(args.workspaceId, args.postId);
+
+        yield* enqueueJobOnce(store, jobId, {
           fingerprint: args.eventIdentity ?? null,
           kind: "publishPost",
           maxAttempts: 3,
           payloadJson,
           runAtMs,
-          targetRef: args.postId,
+          targetRef: retryTargetIds !== undefined ? retryTargetIds[0] : args.postId,
           workspaceId: args.workspaceId,
         }).pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 

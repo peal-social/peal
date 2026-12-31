@@ -190,7 +190,7 @@ export class RenameWorkspace extends Domain.Command("RenameWorkspace", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, WorkspaceNotActive],
+  rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive],
 }) {}
 
 export class InviteMember extends Domain.Command("InviteMember", {

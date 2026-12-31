@@ -19,9 +19,9 @@ import {
   ProfileDto,
   ProposeAdChange,
   RejectAdChange,
+  RetryTarget,
   ReviewPost,
   RollbackAdChange,
-  SchedulePost,
   TestWebhookDeliveryDto,
   maxValidationDiagnostics,
   requireWorkspaceAccess,
@@ -33,30 +33,36 @@ import type {
   ValidatePostPayload,
   WorkspaceAds,
 } from "@peal/domain";
-import type { AdChangeLimits } from "@peal/shared/Ads";
+import type { AdChangeLimits, MetaBoostSpec } from "@peal/shared/Ads";
 import {
   DEFAULT_AD_CHANGE_LIMITS,
   describeAdChange,
   evaluateBudgetDeltaPct,
+  MetaBoostSpecJson,
+  metaBoostTargetRef,
+  normalizeGoogleCampaignTargetRef,
 } from "@peal/shared/Ads";
 import {
   OrganicAccountMetricSnapshot,
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
+import { dayRangeProblem, maxTimeSeriesDays } from "@peal/shared/AnalyticsTimeSeries";
 import {
   AdAccountId,
   AdChangeProposalId,
   MediaAssetId,
   PostId,
+  PostTargetId,
   ProfileId,
   WorkspaceId,
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
-import type { PostShape } from "@peal/shared/PostText";
+import type { PostShape, PostTargetValidationIssue } from "@peal/shared/PostText";
 import {
   hasXLink,
   postFormatOf,
+  validatePostFollowUpRules,
   validatePostPart,
   validateTargetOptions,
 } from "@peal/shared/PostText";
@@ -65,7 +71,6 @@ import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
 import type { TargetOptions, UnsentTargetOptions } from "@peal/shared/TargetOptions";
 import { unsentOptionsIn } from "@peal/shared/TargetOptions";
-import { TimeZone } from "@peal/shared/TimeZone";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -95,7 +100,9 @@ import type {
   MultipartPlan,
 } from "../media/MediaStorage.ts";
 import {
+  losesLocalMedia,
   makeStorageHttpClient,
+  MEDIA_STORAGE_REQUIRED,
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
@@ -110,6 +117,7 @@ import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHo
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
+import { readOrganicTimeSeries, readPaidTimeSeries } from "./AnalyticsTimeSeriesReads.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { INFRASTRUCTURE_FAILURES, randomTokenHex } from "./HttpHelpers.ts";
 import { resolveAdAppCredentials } from "./oauth/descriptors.ts";
@@ -504,6 +512,18 @@ export const validateRedirectUrl = (rawUrl: string, allowInsecureLocalhost: bool
 const OrganicPostJson = Schema.fromJsonString(OrganicPostMetricSnapshot);
 const OrganicAccountJson = Schema.fromJsonString(OrganicAccountMetricSnapshot);
 const PaidAdJson = Schema.fromJsonString(PaidAdDailyMetric);
+
+/** A boost's details as the domain keeps them, or nothing for any other change. */
+const boostDetailsOf = (
+  boostSpec: MetaBoostSpec | undefined,
+): Effect.Effect<{ readonly specJson?: string }> =>
+  boostSpec === undefined
+    ? Effect.succeed({})
+    : Schema.encodeEffect(MetaBoostSpecJson)(boostSpec).pipe(
+        Effect.orDie,
+        Effect.map((specJson) => ({ specJson })),
+      );
+
 const JsonStringCodec = Schema.fromJsonString(Schema.Json);
 
 const encodeJson = (value: Schema.Json): Effect.Effect<string> =>
@@ -526,7 +546,7 @@ type PealClient = (typeof PealApi.Client)["Service"];
 
 /** Everything these calls fail with: what they reject, and what keeps them from being answered. */
 type PostDomainCallError =
-  | Effect.Error<ReturnType<PealClient["ReviewPost"] | PealClient["SchedulePost"]>>
+  | Effect.Error<ReturnType<PealClient["ReviewPost"] | PealClient["RetryTarget"]>>
   | Effect.Error<ReturnType<typeof requireWorkspaceAccess>>;
 
 type DisconnectAdAccountError = Effect.Error<ReturnType<PealClient["DisconnectAdAccount"]>>;
@@ -577,7 +597,18 @@ const mapPostDomainError = (postId: string, error: PostDomainCallError, actionLa
           },
         }),
     ),
-    Match.tag("PostNotEditable", "PostCannotSchedule", () =>
+    Match.tag(
+      "TargetNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Target was not found on post "${postId}".`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.tag("PostNotEditable", "TargetNotRetryable", () =>
       postStateConflict(postId, actionLabel),
     ),
     Match.tag(
@@ -823,6 +854,57 @@ const mapDomainAdError = (
     RpcClientError: adDomainUnavailable,
   });
 
+type SnapshotFilters = Pick<
+  Parameters<PlatformStore["Service"]["listAnalyticsSnapshots"]>[0],
+  "adAccountId" | "connectionId" | "from" | "platformOrNetwork" | "profileId" | "to"
+>;
+
+/** The filters a request has, without those it left out. */
+const snapshotFilters = (query: {
+  readonly [Filter in keyof SnapshotFilters]?: SnapshotFilters[Filter] | undefined;
+}): SnapshotFilters => ({
+  ...(query.adAccountId !== undefined ? { adAccountId: query.adAccountId } : {}),
+  ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+  ...(query.from !== undefined ? { from: query.from } : {}),
+  ...(query.platformOrNetwork !== undefined ? { platformOrNetwork: query.platformOrNetwork } : {}),
+  ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
+  ...(query.to !== undefined ? { to: query.to } : {}),
+});
+
+const requireDayRange = (range: Parameters<typeof dayRangeProblem>[0]) =>
+  Option.match(dayRangeProblem(range), {
+    onNone: () => Effect.void,
+    onSome: (message) =>
+      Effect.fail(
+        new ApiBadRequestError({ error: { code: "INVALID_REQUEST", message, retryable: false } }),
+      ),
+  });
+
+/** The parts of `scope=organic` and `scope=paid` that would silently do nothing in the other. */
+const requireScopeFilters = (query: {
+  readonly adAccountId?: string | undefined;
+  readonly origin?: string | undefined;
+  readonly scope: "organic" | "paid";
+}) => {
+  const misplaced = query.scope === "organic" ? query.adAccountId : query.origin;
+  if (misplaced === undefined) {
+    return Effect.void;
+  }
+
+  return Effect.fail(
+    new ApiBadRequestError({
+      error: {
+        code: "INVALID_REQUEST",
+        message:
+          query.scope === "organic"
+            ? "`adAccountId` only goes with `scope=paid`."
+            : "`origin` only goes with `scope=organic`.",
+        retryable: false,
+      },
+    }),
+  );
+};
+
 const parseCursorSeq = (raw: string | undefined): number => {
   if (raw === undefined || raw.trim().length === 0) {
     return 0;
@@ -839,29 +921,63 @@ interface PostValidationDiagnostic<P extends string = string> {
   readonly targetId: string;
 }
 
-interface ValidatedPart {
-  readonly hasXLink: boolean;
-  readonly issues: ReturnType<typeof validatePostPart>;
+interface ValidatedTargetParts {
+  readonly issues: readonly PostTargetValidationIssue[];
+  readonly xLinkPartIndices: readonly number[];
 }
 
 /**
- * Checks each part against one platform's rules. Other requests run between two parts, so a long
- * post cannot hold the server.
+ * Checks all parts and optional first comment against one platform's rules, yielding between
+ * parts so a 25-part, 20k-character post cannot starve other requests.
  */
-const validateParts = (
-  platform: SocialPlatform,
-  options: TargetOptions | undefined,
-  parts: (typeof ValidatePostPayload.Type)["parts"],
-): Effect.Effect<readonly ValidatedPart[]> =>
-  Effect.forEach(
-    parts,
-    (part, partIndex) =>
-      Effect.map(Effect.yieldNow, () => ({
-        hasXLink: platform === "x" && hasXLink(part.text),
-        issues: validatePostPart(platform, part.text, part.media ?? [], options, partIndex > 0),
-      })),
-    { concurrency: 1 },
-  );
+const validateTargetParts = (input: {
+  readonly firstComment?: string | undefined;
+  readonly options: TargetOptions | undefined;
+  readonly parts: (typeof ValidatePostPayload.Type)["parts"];
+  readonly platform: SocialPlatform;
+}): Effect.Effect<ValidatedTargetParts> =>
+  Effect.gen(function* () {
+    const normalizedParts = input.parts.map((part) => ({
+      media: part.media ?? [],
+      text: part.text,
+    }));
+    const followUpCheck = validatePostFollowUpRules({
+      firstComment: input.firstComment,
+      options: input.options,
+      parts: normalizedParts,
+      platform: input.platform,
+    });
+    const issues: PostTargetValidationIssue[] = [];
+    const xLinkPartIndices: number[] = [];
+
+    yield* Effect.forEach(
+      normalizedParts,
+      (part, partIndex) =>
+        Effect.map(Effect.yieldNow, () => {
+          if (input.platform === "x" && hasXLink(part.text)) {
+            xLinkPartIndices.push(partIndex);
+          }
+          if (partIndex < followUpCheck.partsToValidateCount) {
+            for (const issue of validatePostPart(
+              input.platform,
+              part.text,
+              part.media,
+              input.options,
+              partIndex > 0,
+            )) {
+              issues.push({ ...issue, partIndex });
+            }
+          }
+        }),
+      { concurrency: 1, discard: true },
+    );
+
+    for (const issue of followUpCheck.issues) {
+      issues.push(issue);
+    }
+
+    return { issues, xLinkPartIndices };
+  });
 
 type ValidatedTarget = (typeof ValidatePostPayload.Type)["targets"][number];
 
@@ -928,7 +1044,7 @@ const collectPostValidation = Effect.fn(function* (
   const unsentByPlatform = yield* UnsentOptions;
   const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
   const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
-  const validatedParts = new Map<string, readonly ValidatedPart[]>();
+  const validatedParts = new Map<string, ValidatedTargetParts>();
   const post: PostShape = {
     mediaTypes: payload.parts[0]?.media?.map(({ contentType }) => contentType),
     partCount: payload.parts.length,
@@ -942,7 +1058,7 @@ const collectPostValidation = Effect.fn(function* (
   const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
 
   for (const target of payload.targets) {
-    const { options, platform, targetId } = target;
+    const { firstComment, options, platform, targetId } = target;
     const report = (
       list: PostValidationDiagnostic<SocialPlatform>[],
       partIndex: number,
@@ -966,14 +1082,17 @@ const collectPostValidation = Effect.fn(function* (
     );
     report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
 
-    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;
-    const partResults =
-      validatedParts.get(rulesKey) ?? (yield* validateParts(platform, options, payload.parts));
-    validatedParts.set(rulesKey, partResults);
+    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}:${firstComment?.trim() ?? ""}`;
+    const targetValidation =
+      validatedParts.get(rulesKey) ??
+      (yield* validateTargetParts({ firstComment, options, parts: payload.parts, platform }));
+    validatedParts.set(rulesKey, targetValidation);
 
-    for (const [partIndex, result] of partResults.entries()) {
-      report(issues, partIndex, result.issues);
-      report(warnings, partIndex, result.hasXLink ? [X_LINK_COST] : []);
+    for (const issue of targetValidation.issues) {
+      report(issues, issue.partIndex, [issue]);
+    }
+    for (const partIndex of targetValidation.xLinkPartIndices) {
+      report(warnings, partIndex, [X_LINK_COST]);
     }
   }
 
@@ -1052,6 +1171,12 @@ const changeSheetBudget = (proposal: AdProposalView, limits: AdChangeLimits) => 
   };
 };
 
+/** Why the change or its last rollback failed. */
+const changeSheetFailures = ({
+  failureReason = null,
+  lastRollbackError = null,
+}: AdProposalView) => ({ failureReason, lastRollbackError });
+
 /** Who proposed a Change Sheet. Only older ones fall back to what the store kept. */
 const changeSheetProposer = (proposal: AdProposalView, stored: AdChangeSheetDto | undefined) => ({
   proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
@@ -1080,6 +1205,43 @@ const namedLimits = ({
   ...(max24hBudgetDeltaPct !== undefined ? { max24hBudgetDeltaPct } : {}),
   ...(maxCampaignsCreatedPer24h !== undefined ? { maxCampaignsCreatedPer24h } : {}),
 });
+
+/** Normalizes Google campaign targetRefs on REST ingress while blocking cross-account IDs. */
+const resolveGoogleProposedTargetRef = ({
+  domainExternalAccountId,
+  kind,
+  network,
+  targetRef,
+}: {
+  readonly domainExternalAccountId: string | undefined;
+  readonly kind: string;
+  readonly network: string;
+  readonly targetRef: string;
+}): Effect.Effect<string, ApiBadRequestError> => {
+  if (
+    network !== "google" ||
+    domainExternalAccountId === undefined ||
+    kind === "boostOrganicPost" ||
+    kind === "createPausedCampaign"
+  ) {
+    return Effect.succeed(targetRef);
+  }
+
+  const normalized = normalizeGoogleCampaignTargetRef(targetRef, domainExternalAccountId);
+
+  return normalized.ok
+    ? Effect.succeed(normalized.canonical)
+    : Effect.fail(
+        new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: "Use a numeric Google Ads campaign ID or customers/<customerId>/campaigns/<campaignId> belonging to this account.",
+            message: normalized.reason,
+            retryable: false,
+          },
+        }),
+      );
+};
 
 /**
  * How far a proposal moves the budget its caller says runs now, and whether that restarts the ad
@@ -1144,6 +1306,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const storageClientInput = Option.isSome(storageHttpClient)
       ? { httpClient: storageHttpClient.value }
       : {};
+
+    const requireMediaStorage = losesLocalMedia(config)
+      ? Effect.fail(
+          new ApiServiceUnavailableError({
+            error: {
+              code: "UPSTREAM_UNAVAILABLE",
+              message: MEDIA_STORAGE_REQUIRED,
+              retryable: false,
+            },
+          }),
+        )
+      : Effect.void;
 
     /**
      * Runs a request once for its `Idempotency-Key`. It finishes when the sender hangs up too: that is
@@ -1622,14 +1796,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       if (proposal._tag === "Absent" || proposal.workspaceId !== workspaceId) {
         return view;
       }
+      // What the proposer claimed is only kept with the proposal.
+      const { estimatedDailySpendDeltaCents: _, ...recorded } = proposal;
       const { budgetRef, dailyBudgetCents } = proposal.liveBudget;
+      const currency = view.accounts[proposal.adAccountId]?.currency;
 
       return {
         ...view,
         proposals: {
           ...view.proposals,
           [changeSheetId]: {
-            ...proposal,
+            ...recorded,
+            ...describeAdChange({ ...proposal, currency }),
             // Until the ad network's budget was read, there is none to show.
             ...(budgetRef === "" ? {} : { currentDailyBudgetCents: dailyBudgetCents }),
           },
@@ -1730,6 +1908,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       return { currency: payload.currency, earlierLimits: enforcedLimits ?? savedLimits };
     });
 
+    const describedChangeSheetValues = (
+      proposal: WorkspaceAdsState["proposals"][string],
+      currency: string,
+    ) =>
+      proposal.kind === "boostOrganicPost"
+        ? { currentValue: proposal.currentValue, proposedValue: proposal.proposedValue }
+        : describeAdChange({
+            currency,
+            currentDailyBudgetCents: proposal.currentDailyBudgetCents,
+            kind: proposal.kind,
+            proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
+            proposedValue: proposal.proposedValue,
+          });
+
     /**
      * The Change Sheet as the domain knows it. What it changes, from what, and who proposed it all
      * come from the domain, so a reader sees the values that run and not the proposer's text.
@@ -1754,14 +1946,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         approvedBy: proposal.approvedBy ?? stored?.approvedBy ?? null,
         createdAt: stored?.createdAt ?? input.fallbackCreatedAt,
         currency,
-        ...describeAdChange({
-          currency,
-          currentDailyBudgetCents: proposal.currentDailyBudgetCents,
-          kind: proposal.kind,
-          proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
-          proposedValue: proposal.proposedValue,
-        }),
+        ...describedChangeSheetValues(proposal, currency),
         ...changeSheetBudget(proposal, account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS),
+        ...changeSheetFailures(proposal),
         ...changeSheetProposer(proposal, stored),
         field: proposal.field,
         id: input.id,
@@ -2177,6 +2364,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
+          yield* requireMediaStorage;
 
           return yield* withIdempotency(
             {
@@ -2452,6 +2640,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
+          yield* requireMediaStorage;
 
           return yield* withIdempotency(
             {
@@ -2663,7 +2852,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           const isRetryable =
-            (post.status === "failed" || post.status === "partialFailure") &&
+            (post.status === "failed" ||
+              post.status === "partialFailure" ||
+              post.status === "unconfirmed" ||
+              post.status === "publishing") &&
             target.status === "failed";
           if (!isRetryable) {
             return yield* new ApiConflictError({
@@ -2675,13 +2867,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          const nowMs = yield* Clock.currentTimeMillis;
           yield* peal
-            .SchedulePost(
-              new SchedulePost({
+            .RetryTarget(
+              new RetryTarget({
                 postId,
-                scheduledAt: DateTime.makeUnsafe(nowMs),
-                timeZone: post.timeZone ?? TimeZone.make("UTC"),
+                targetId: PostTargetId.make(params.targetId),
                 workspaceId: wsId,
               }),
               { headers: request.headers },
@@ -2747,6 +2937,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "analytics:read",
           });
+          yield* requireDayRange(query);
           if (query.connectionId !== undefined && query.connectionId.length > 0) {
             const job = yield* store
               .getBackfillJob({
@@ -2771,11 +2962,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.platform }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.platform !== undefined ? { platformOrNetwork: query.platform } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "organic_post",
               workspaceId,
             })
@@ -2806,14 +2995,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "analytics:read",
           });
+          yield* requireDayRange(query);
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.platform }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.platform !== undefined ? { platformOrNetwork: query.platform } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "organic_account",
               workspaceId,
             })
@@ -2843,15 +3031,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "ads:read",
             requiredCapability: "ads:read",
           });
+          yield* requireDayRange(query);
 
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.adAccountId !== undefined ? { adAccountId: query.adAccountId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.network }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.network !== undefined ? { platformOrNetwork: query.network } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "paid_ad",
               workspaceId,
             })
@@ -2872,6 +3059,55 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               nextCursor: page.nextCursor,
             },
             strictSeparationInvariant: "organic_and_paid_never_blended" as const,
+          };
+        }),
+      )
+      .handle("getAnalyticsTimeSeries", ({ query, request }) =>
+        Effect.gen(function* () {
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "analytics:read",
+          });
+          if (query.scope === "paid") {
+            yield* requireWorkspace(request.headers, {
+              requiredApiScope: "ads:read",
+              requiredCapability: "ads:read",
+            });
+          }
+          yield* requireScopeFilters(query);
+          yield* requireDayRange({ from: query.from, maxDays: maxTimeSeriesDays, to: query.to });
+
+          const { from, scope, to } = query;
+          const organic =
+            scope === "organic"
+              ? yield* readOrganicTimeSeries(store, {
+                  from,
+                  origin: query.origin ?? "all",
+                  platform: query.platform,
+                  to,
+                  workspaceId,
+                }).pipe(orStoreUnavailable)
+              : null;
+          const paid =
+            scope === "paid"
+              ? yield* readPaidTimeSeries(store, {
+                  adAccountId: query.adAccountId,
+                  from,
+                  network: query.platform,
+                  to,
+                  workspaceId,
+                }).pipe(orStoreUnavailable)
+              : null;
+
+          return {
+            data: {
+              from,
+              organic,
+              paid,
+              scope,
+              strictSeparationInvariant: "organic_and_paid_never_blended" as const,
+              to,
+            },
           };
         }),
       )
@@ -3332,6 +3568,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
+          if (
+            payload.boostSpec !== undefined &&
+            metaBoostTargetRef(payload.boostSpec) !== payload.targetRef
+          ) {
+            return yield* new ApiBadRequestError({
+              error: {
+                code: "INVALID_REQUEST",
+                hint: "Set targetRef to the exact Meta post reference derived from boostSpec.",
+                message: `boostSpec post reference (${metaBoostTargetRef(payload.boostSpec)}) does not match targetRef (${payload.targetRef}).`,
+                retryable: false,
+              },
+            });
+          }
+
+          const boostDetails = yield* boostDetailsOf(payload.boostSpec);
+
           return yield* withIdempotency(
             {
               headers: request.headers,
@@ -3339,6 +3591,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               path: "/v1/ads/change-sheets",
               payload: {
                 adAccountId: payload.adAccountId,
+                ...boostDetails,
                 currency: payload.currency,
                 currentDailyBudgetMinorUnits: payload.currentDailyBudgetMinorUnits ?? null,
                 currentValue: payload.currentValue,
@@ -3378,6 +3631,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                 });
               }
+
+              const canonicalTargetRef = yield* resolveGoogleProposedTargetRef({
+                domainExternalAccountId: domainAccount?.externalAccountId,
+                kind: payload.kind,
+                network: payload.network,
+                targetRef: payload.targetRef,
+              });
               const { budgetDeltaPct, learningPhaseWarning } = evaluateProposedBudgetDelta(
                 payload,
                 domainAccount?.changeLimits ??
@@ -3388,6 +3648,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 kind: payload.kind,
                 proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
                 proposedValue: payload.proposedValue,
+                ...boostDetails,
               });
 
               const nowMs = yield* Clock.currentTimeMillis;
@@ -3415,7 +3676,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
                       proposedValue: payload.proposedValue,
                       rationale: payload.rationale,
-                      targetRef: payload.targetRef,
+                      ...boostDetails,
+                      targetRef: canonicalTargetRef,
                       workspaceId: WorkspaceId.make(workspaceId),
                     }),
                     { headers: request.headers },
@@ -3454,7 +3716,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 proposedValue: described.proposedValue,
                 rationale: payload.rationale,
                 status: "pendingApproval",
-                targetRef: payload.targetRef,
+                targetRef: canonicalTargetRef,
               };
 
               const save = store.createAdChangeSheet({

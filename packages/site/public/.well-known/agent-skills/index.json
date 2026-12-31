@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "peal",
+      "type": "skill-md",
+      "description": "Schedule posts across 8 social networks, manage client review links, read unblended analytics, and propose Meta and Google Ads Change Sheets behind server-enforced human approval via 18 curated MCP tools.",
+      "url": "https://peal.social/SKILL.md",
+      "digest": "sha256:3145ecc914b2aec5163fe803f501192540bb5fd3111bf1531f63c4fb7ce162a5",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/peal-social/peal/tree/main/packages/skills",
+      "mcpEndpoint": "https://api.peal.social/api/mcp",
+      "openApiUrl": "https://api.peal.social/openapi.json",
+      "references": [
+        {
+          "name": "ads-safety",
+          "url": "https://peal.social/references/ads-safety.md",
+          "digest": "sha256:746ba5132471678288d68174dc9f2b3c01120a43941de664e92e8d5df065a5c0"
+        },
+        {
+          "name": "analytics-delta",
+          "url": "https://peal.social/references/analytics-delta.md",
+          "digest": "sha256:f154118d1606f8986bbdf92e6d2e507670d8066267f5b8fcc579b4c9168db8aa"
+        },
+        {
+          "name": "connect-and-media",
+          "url": "https://peal.social/references/connect-and-media.md",
+          "digest": "sha256:46c929995fc6642270df6f09b93e9826c5e6f6b7888789f2e785eba440c8ccd4"
+        },
+        {
+          "name": "publishing-rules",
+          "url": "https://peal.social/references/publishing-rules.md",
+          "digest": "sha256:e56cf400d3071996a48ca763454daf3c67abcf25317d6842fb7fca94c378d829"
+        }
+      ]
+    }
+  ]
+}

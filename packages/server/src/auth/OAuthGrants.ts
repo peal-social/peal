@@ -9,6 +9,7 @@ import {
   sessionMiddleware,
 } from "better-auth/api";
 import * as Array from "effect/Array";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
@@ -289,6 +290,22 @@ export const revokeOAuthGrant = async (
   return { clientId, userId, workspaceId };
 };
 
+/**
+ * Notes that someone approved an app, which `pruneUnusedOAuthClients` must then keep. A client row
+ * starts with both of its dates the same.
+ */
+const markOAuthClientUsed = async (
+  adapter: Pick<AuthContext["adapter"], "updateMany">,
+  clientId: string,
+): Promise<void> => {
+  const now = await Effect.runPromise(DateTime.now);
+  await adapter.updateMany({
+    model: "oauthClient",
+    update: { updatedAt: DateTime.toDate(now) },
+    where: [{ field: "clientId", value: clientId }],
+  });
+};
+
 const invalidGrant = () =>
   new APIError("BAD_REQUEST", {
     error: "invalid_grant",
@@ -377,6 +394,7 @@ export const oauthGrants = (store: OperationalStoreShape) =>
               });
             }
 
+            await markOAuthClientUsed(context.context.adapter, clientId);
             await chosenWorkspace.set(workspaceId);
           }),
           matcher: (context) => context.path === "/oauth2/consent",

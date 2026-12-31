@@ -7,10 +7,12 @@ import {
   ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
+  MarkMediaReady,
   PealApi,
   PostMetricKey,
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
+  ReserveMediaUpload,
   SchedulePost,
 } from "@peal/domain";
 import {
@@ -62,6 +64,7 @@ import { restoreBackup } from "@peal/server/backup/Restore";
 import {
   AdAccountId,
   AdCampaignId,
+  MediaAssetId,
   PostId,
   PostTargetId,
   SocialAccountId,
@@ -353,12 +356,38 @@ describePostgres(
                   });
                 }
 
+                const igMediaId = MediaAssetId.make(`med_ig_${suffix}`);
+
+                yield* peal.ReserveMediaUpload(
+                  new ReserveMediaUpload({
+                    byteSize: 1024,
+                    contentType: "image/jpeg",
+                    fileName: "backup-proof.jpg",
+                    mediaId: igMediaId,
+                    storageKey: `workspaces/${workspaceId}/media/${igMediaId}/backup-proof.jpg`,
+                    workspaceId,
+                  }),
+                  { consistency: "strong", headers: ownerHeaders }
+                );
+                yield* peal.MarkMediaReady(
+                  new MarkMediaReady({
+                    byteSize: 1024,
+                    durationMs: null,
+                    height: 1080,
+                    mediaId: igMediaId,
+                    sha256: `sha_bak_${suffix}`,
+                    width: 1080,
+                    workspaceId,
+                  }),
+                  { consistency: "strong", headers: ownerHeaders }
+                );
+
                 yield* peal.CreatePost(
                   new CreatePost({
                     idempotencyKey: `idem_bak_${suffix}`,
                     parts: [
                       {
-                        mediaIds: [],
+                        mediaIds: [igMediaId],
                         text: "Scheduled post surviving backup restore",
                       },
                     ],

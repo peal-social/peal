@@ -18,6 +18,10 @@ import type { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
 import type { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import type { AuthService } from "../auth/AuthService.ts";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import {
+  pruneUnusedOAuthClients,
+  UNUSED_OAUTH_CLIENT_RETENTION_MS,
+} from "../auth/OAuthClientRetention.ts";
 import type { TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfig } from "../config/ServerConfig.ts";
 import type { ScheduledJobKind } from "../db/OperationalStore.ts";
@@ -290,6 +294,7 @@ export interface ScheduledJobRetentionSummary {
   readonly lostErasuresResumed: number;
   readonly mediaDeletionsResumed: number;
   readonly metaDeletionRequestsCompleted: number;
+  readonly oauthClientsPruned: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -521,6 +526,7 @@ export const runScheduledJobRetentionOnce = (
     let domainDedupeRowsPruned = 0;
     let lostErasuresResumed = 0;
     let mediaDeletionsResumed = 0;
+    let oauthClientsPruned = 0;
     let scimTombstonesPruned = 0;
     if (Option.isSome(maybeBetterAuth)) {
       scimTombstonesPruned = yield* maybeBetterAuth.value
@@ -568,6 +574,17 @@ export const runScheduledJobRetentionOnce = (
           fallback: () => ({ authSessionsPruned: 0, authVerificationsPruned: 0 }),
           message: "Failed to prune expired Better Auth session and verification rows",
           operation: "prune_expired_auth_rows",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      oauthClientsPruned = yield* pruneUnusedOAuthClients(
+        maybeSql.value,
+        nowMs - UNUSED_OAUTH_CLIENT_RETENTION_MS,
+      ).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune self-registered OAuth apps nobody approved",
+          operation: "prune_unused_oauth_clients",
           worker: "scheduled-job-prune",
         }),
       );
@@ -647,6 +664,7 @@ export const runScheduledJobRetentionOnce = (
       lostErasuresResumed,
       mediaDeletionsResumed,
       metaDeletionRequestsCompleted,
+      oauthClientsPruned,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -1067,6 +1085,7 @@ export const makePealWorkersLive = (
               lostErasuresResumed: summary.lostErasuresResumed,
               mediaDeletionsResumed: summary.mediaDeletionsResumed,
               metaDeletionRequestsCompleted: summary.metaDeletionRequestsCompleted,
+              oauthClientsPruned: summary.oauthClientsPruned,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -1083,6 +1102,7 @@ export const makePealWorkersLive = (
             processed:
               summary.prunedCount +
               summary.developerLogsPruned +
+              summary.oauthClientsPruned +
               summary.oauthStatesPruned +
               summary.publishFingerprintsPruned +
               summary.scimTombstonesPruned +

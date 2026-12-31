@@ -11,6 +11,12 @@ import * as Semaphore from "effect/Semaphore";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { makeJobWake } from "../workers/JobWake.ts";
 import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
+import {
+  hashInMailAllowanceKey,
+  mailAllowanceHashes,
+  mailSubjectsOfUser,
+} from "./MailAllowanceKeys.ts";
+import { OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT } from "./OperationalStoreDdl.ts";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
@@ -265,6 +271,12 @@ const evaluateMemoryUserDeletionSafety = (
     workspaceIds,
   };
 };
+
+const withoutMailOf = (
+  mailAllowances: MemoryStoreState["mailAllowances"],
+  hashes: readonly string[],
+): MemoryStoreState["mailAllowances"] =>
+  new Map([...mailAllowances].filter(([key]) => !hashes.includes(hashInMailAllowanceKey(key))));
 
 const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
   let deletedMemberships = 0;
@@ -1058,18 +1070,35 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, oauthApps: next };
         }),
 
-      deleteUserData: (userId) =>
-        Ref.modify(stateRef, (state) => {
-          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
-            state,
-            userId,
+      deleteUserData: (userId, email) =>
+        Effect.gen(function* () {
+          const { memberships } = yield* Ref.get(stateRef);
+          const memberEmails = pipe(
+            [...memberships.values()],
+            Array.filter((membership) => membership.userId === userId),
+            Array.map((membership) => membership.email),
+          );
+          const mailHashes = yield* mailAllowanceHashes(
+            mailSubjectsOfUser(userId, [...(email !== undefined ? [email] : []), ...memberEmails]),
           );
 
-          return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
+          return yield* Ref.modify(stateRef, (state) => {
+            const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
+              state,
+              userId,
+            );
+
+            return [
+              { deletedMemberships, revokedApiKeys },
+              { ...nextState, mailAllowances: withoutMailOf(state.mailAllowances, mailHashes) },
+            ] as const;
+          });
         }),
 
-      deleteWorkspaceData: (workspaceId, keptJobId) =>
-        Ref.modify(stateRef, (state) => {
+      deleteWorkspaceData: Effect.fnUntraced(function* (workspaceId, keptJobId) {
+        const mailHashes = yield* mailAllowanceHashes([workspaceId]);
+
+        return yield* Ref.modify(stateRef, (state) => {
           for (const mark of syncMarks.values()) {
             if (mark.workspaceId === workspaceId) {
               syncMarks.delete(mark.key);
@@ -1143,7 +1172,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           nextAnalyticsOptOuts.delete(workspaceId);
 
           return [
-            { purgedTables: 18 },
+            { purgedTables: OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT },
             {
               ...state,
               analyticsOptOuts: nextAnalyticsOptOuts,
@@ -1158,6 +1187,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                   ([, turn]) => turn.workspaceId !== workspaceId,
                 ),
               ),
+              mailAllowances: withoutMailOf(state.mailAllowances, mailHashes),
               mediaAssets: nextMediaAssets,
               memberships: nextMemberships,
               oauthApps: nextApps,
@@ -1174,7 +1204,8 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               workspaceBilling: nextBilling,
             },
           ] as const;
-        }),
+        });
+      }),
 
       enqueueJob: (job) =>
         Effect.gen(function* () {
@@ -1433,6 +1464,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
             state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
+          ),
+        ),
+
+      listAuditEventsByAction: (workspaceId, actions) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.auditEvents.filter(
+              (event) => event.workspaceId === workspaceId && actions.includes(event.action),
+            ),
           ),
         ),
 

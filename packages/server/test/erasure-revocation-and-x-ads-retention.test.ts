@@ -26,11 +26,13 @@ import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT } from "../src/db/OperationalStoreDdl.ts";
 import {
   PlatformStore,
   PlatformStoreMemory,
   makePostgresPlatformStore,
 } from "../src/db/PlatformStore.ts";
+import { PLATFORM_STORE_TABLE_COUNT } from "../src/db/PlatformStoreDdl.ts";
 import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { revokeBlueskySession } from "../src/http/oauth/tokenRevocation.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -524,7 +526,9 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
 
           const summary = yield* eraseWorkspaceCascade({ workspaceId: targetWs });
           const remainingTokens = yield* store.listWorkspaceTokens(targetWs);
-          expect(summary.purgedTables).toBe(27);
+          expect(summary.purgedTables).toBe(
+            OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT + PLATFORM_STORE_TABLE_COUNT,
+          );
           expect(remainingTokens).toEqual([]);
         }).pipe(Effect.provide(fullLayer));
       }),

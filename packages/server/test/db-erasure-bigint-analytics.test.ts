@@ -1,7 +1,10 @@
 import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
+import { getTableColumns, getTableName } from "drizzle-orm";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Reactivity from "effect/reactivity/Reactivity";
@@ -16,12 +19,17 @@ import {
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
 import {
+  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT,
+  WORKSPACE_DATA_TABLES,
+} from "../src/db/OperationalStoreDdl.ts";
+import {
   PlatformStore,
   PlatformStoreError,
   PlatformStoreMemory,
   makePostgresPlatformStore,
 } from "../src/db/PlatformStore.ts";
-import { PgSafeInt } from "../src/db/PlatformStoreDdl.ts";
+import { PgSafeInt, PLATFORM_STORE_TABLE_COUNT } from "../src/db/PlatformStoreDdl.ts";
+import { pealSchema } from "../src/db/schema.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { eraseWorkspaceCascade, runErasureOnce } from "../src/workers/ErasureWorker.ts";
 
@@ -135,6 +143,7 @@ interface FakeSnapshotRow {
   readonly platform_or_network: string;
   readonly profile_id: string | null;
   readonly scope: string;
+  readonly snapshot_date: string;
   readonly synced_at: string;
   readonly workspace_id: string;
 }
@@ -257,9 +266,25 @@ const extractParamIndex = (sqlText: string, clausePattern: RegExp): number | nul
   return Number(match[1]) - 1;
 };
 
+const ALL_WORKSPACE_TABLES = OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT + PLATFORM_STORE_TABLE_COUNT;
+
+describe("the tables an erasure empties", () => {
+  it("are all those that name a workspace", () => {
+    const naming = pipe(
+      Object.values(pealSchema),
+      Array.filter((table) => "workspaceId" in getTableColumns(table)),
+      Array.map((table) => getTableName(table)),
+    );
+    const emptied = new Set<string>([...WORKSPACE_DATA_TABLES, ...PLATFORM_TABLES]);
+
+    expect(naming.length).toBeGreaterThan(20);
+    expect(naming.filter((name) => !emptied.has(name))).toEqual([]);
+  });
+});
+
 describe("DB regressions: complete workspace erasure, BIGINT ad money columns, and analytics SQL filters", () => {
   it.effect(
-    "eraseWorkspaceCascade purges all 9 PlatformStoreMemory tables + 18 OperationalStoreMemory tables without touching sibling workspaces",
+    "eraseWorkspaceCascade purges every PlatformStoreMemory and OperationalStoreMemory table without touching sibling workspaces",
     () =>
       Effect.gen(function* () {
         const opStore = yield* OperationalStore;
@@ -300,7 +325,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           workspaceId: targetWs,
         });
 
-        expect(summary.purgedTables).toBe(27);
+        expect(summary.purgedTables).toBe(ALL_WORKSPACE_TABLES);
 
         // OperationalStore rows erased for targetWs, retained for siblingWs
         const targetMembers = yield* opStore.listWorkspaceMembers(targetWs);
@@ -381,7 +406,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
   );
 
   it.effect(
-    "OperationalStorePostgres deletes all 18 operational + 9 PlatformStore tables in one Postgres transaction and ensures BIGINT ad money DDL",
+    "OperationalStorePostgres deletes every operational and PlatformStore table in one Postgres transaction and ensures BIGINT ad money DDL",
     () =>
       Effect.gen(function* () {
         const executed: {
@@ -449,10 +474,10 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
             "ALTER COLUMN proposed_daily_budget_minor_units TYPE BIGINT",
           );
 
-          // Now run deleteWorkspaceData and verify all 27 DELETEs run inside a single BEGIN..COMMIT
+          // Now run deleteWorkspaceData and verify all its DELETEs run inside a single BEGIN..COMMIT
           const startIdx = executed.length;
           const result = yield* store.deleteWorkspaceData("ws_pg_erasure_1");
-          expect(result.purgedTables).toBe(27);
+          expect(result.purgedTables).toBe(ALL_WORKSPACE_TABLES);
 
           const txSlice = executed.slice(startIdx);
           const beginIdx = txSlice.findIndex((query) => query.sql.toUpperCase() === "BEGIN");
@@ -463,8 +488,11 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const inTxDeletes = txSlice
             .slice(beginIdx + 1, commitIdx)
             .filter((query) => query.sql.startsWith("DELETE FROM "));
-          // 27 tables of workspace data, plus sync marks, job turns, and analytics opt-outs.
-          expect(inTxDeletes).toHaveLength(30);
+          expect(inTxDeletes).toHaveLength(result.purgedTables);
+          const emptied = inTxDeletes.map((query) => query.sql.split(" ")[2] ?? "");
+          expect(emptied.toSorted()).toEqual(
+            [...WORKSPACE_DATA_TABLES, ...PLATFORM_TABLES].toSorted(),
+          );
           expect(
             inTxDeletes.some((query) =>
               query.sql.startsWith("DELETE FROM peal_analytics_opt_outs WHERE subject_id ="),
@@ -765,6 +793,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
                     platform_or_network: Schema.String,
                     profile_id: Schema.NullOr(Schema.String),
                     scope: Schema.String,
+                    snapshot_date: Schema.String,
                     synced_at: Schema.String,
                   }),
                 ),
@@ -782,6 +811,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
                 platform_or_network: item.platform_or_network,
                 profile_id: item.profile_id,
                 scope: item.scope,
+                snapshot_date: item.snapshot_date,
                 synced_at: item.synced_at,
                 workspace_id: workspaceId,
               };
@@ -1051,17 +1081,17 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
   );
 
   it.effect(
-    "ErasureWorker skips redundant PlatformStore delete when OperationalStore already purged all 27 tables, and retries cleanly on PlatformStore failure",
+    "ErasureWorker skips redundant PlatformStore delete when OperationalStore already purged every table, and retries cleanly on PlatformStore failure",
     () =>
       Effect.gen(function* () {
-        // 1. When OperationalStore.deleteWorkspaceData already returns purgedTables === 27 (Postgres),
+        // 1. When OperationalStore.deleteWorkspaceData already counts the tables of both (Postgres),
         //    PlatformStore.deleteWorkspaceData must NOT be called again.
         let platformDeleteCalls = 0;
         const baseOp = yield* OperationalStore;
         const basePlatform = yield* PlatformStore;
-        const op27Layer = Layer.succeed(OperationalStore, {
+        const opAllLayer = Layer.succeed(OperationalStore, {
           ...baseOp,
-          deleteWorkspaceData: () => Effect.succeed({ purgedTables: 27 }),
+          deleteWorkspaceData: () => Effect.succeed({ purgedTables: ALL_WORKSPACE_TABLES }),
         });
         const spyPlatformLayer = Layer.succeed(PlatformStore, {
           ...basePlatform,
@@ -1072,9 +1102,9 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         });
         const skippedResult = yield* eraseWorkspaceCascade({
           actorUserId: "usr_1",
-          workspaceId: "ws_pg_already_27",
-        }).pipe(Effect.provide([op27Layer, spyPlatformLayer, PostHogServiceMemory]));
-        expect(skippedResult.purgedTables).toBe(27);
+          workspaceId: "ws_pg_already_all",
+        }).pipe(Effect.provide([opAllLayer, spyPlatformLayer, PostHogServiceMemory]));
+        expect(skippedResult.purgedTables).toBe(ALL_WORKSPACE_TABLES);
         expect(platformDeleteCalls).toBe(0);
 
         // 2. When PlatformStore.deleteWorkspaceData fails in direct eraseWorkspaceCascade (no leaseFence),

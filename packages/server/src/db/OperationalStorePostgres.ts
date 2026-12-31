@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
@@ -18,7 +19,12 @@ import {
 } from "../shared/ServerHelpers.ts";
 import { makeJobWake } from "../workers/JobWake.ts";
 import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
-import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
+import { mailAllowanceHashes, mailSubjectsOfUser } from "./MailAllowanceKeys.ts";
+import {
+  ensureOperationalTables,
+  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT,
+  WORKSPACE_DATA_TABLES,
+} from "./OperationalStoreDdl.ts";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
@@ -1346,6 +1352,30 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const deleteMembershipsOfUserQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: Schema.Struct({ email: Schema.String }),
+      execute: (userId) =>
+        sql`DELETE FROM peal_workspace_memberships WHERE user_id = ${userId} RETURNING email`,
+    });
+
+    const countsMailOf = (hashes: readonly string[]) =>
+      sql`right(allowance_key, 64) IN ${sql.in(hashes)}`;
+
+    const listAuditEventsByActionQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        actions: Schema.Array(Schema.String),
+        workspaceId: Schema.String,
+      }),
+      Result: AuditEventRowSchema,
+      execute: (request) =>
+        sql`
+          SELECT * FROM peal_audit_events
+          WHERE workspace_id = ${request.workspaceId} AND ${sql.in("action", request.actions)}
+          ORDER BY created_at DESC
+        `,
+    });
+
     // Repeats the terms of idx_peal_audit_events_deauthorized, or PostgreSQL can't use it.
     const listDeauthorizationsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ action: Schema.String, asidHash: Schema.String }),
@@ -2514,15 +2544,18 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteUserData: (userId) =>
+      deleteUserData: (userId, email) =>
         sql
           .withTransaction(
             Effect.gen(function* () {
-              const deletedMembershipRows = yield* sql`
-                DELETE FROM peal_workspace_memberships
-                WHERE user_id = ${userId}
-                RETURNING workspace_id
-              `;
+              const deletedMembershipRows = yield* deleteMembershipsOfUserQuery(userId);
+              const mailHashes = yield* mailAllowanceHashes(
+                mailSubjectsOfUser(userId, [
+                  ...(email !== undefined ? [email] : []),
+                  ...deletedMembershipRows.map((row) => row.email),
+                ]),
+              );
+              yield* sql`DELETE FROM peal_mail_allowances WHERE ${countsMailOf(mailHashes)}`;
               const revokedKeyRows = yield* sql`
                 UPDATE peal_api_keys
                 SET revoked = true
@@ -2547,33 +2580,25 @@ export const OperationalStorePostgres: Layer.Layer<
         sql
           .withTransaction(
             Effect.gen(function* () {
-              yield* sql`DELETE FROM peal_oauth_tokens WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_api_keys WHERE workspace_id = ${workspaceId}`;
-              yield* sql`
-                DELETE FROM peal_scheduled_jobs
-                WHERE workspace_id = ${workspaceId} AND id <> ${keptJobId ?? ""}
-              `;
-              yield* sql`DELETE FROM peal_publish_fingerprints WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_webhook_deliveries WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_webhook_endpoints WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_developer_logs WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_audit_events WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_enterprise_saml WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_enterprise_scim WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_oauth_apps WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_visitor_tokens WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_byo_x_apps WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_oauth_states WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_workspace_billing WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_token_health_alerts WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_domain_sync_marks WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_job_turns WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_analytics_opt_outs WHERE subject_id = ${workspaceId}`;
+              const mailHashes = yield* mailAllowanceHashes([workspaceId]);
+              const belongsToWorkspace = (table: (typeof WORKSPACE_DATA_TABLES)[number]) =>
+                Match.value(table).pipe(
+                  Match.when(
+                    "peal_scheduled_jobs",
+                    () => sql`workspace_id = ${workspaceId} AND id <> ${keptJobId ?? ""}`,
+                  ),
+                  Match.when("peal_analytics_opt_outs", () => sql`subject_id = ${workspaceId}`),
+                  Match.when("peal_mail_allowances", () => countsMailOf(mailHashes)),
+                  Match.orElse(() => sql`workspace_id = ${workspaceId}`),
+                );
+              for (const table of WORKSPACE_DATA_TABLES) {
+                yield* sql`DELETE FROM ${sql.literal(table)} WHERE ${belongsToWorkspace(table)}`;
+              }
               yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
-              return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };
+              return {
+                purgedTables: OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT + PLATFORM_STORE_TABLE_COUNT,
+              };
             }),
           )
           .pipe(Effect.mapError(mapSqlError)),
@@ -2888,6 +2913,14 @@ export const OperationalStorePostgres: Layer.Layer<
 
       listAuditEvents: (workspaceId, limit = 100) =>
         listAuditEventsQuery({ limit, workspaceId }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
+          }),
+        ),
+
+      listAuditEventsByAction: (workspaceId, actions) =>
+        listAuditEventsByActionQuery({ actions, workspaceId }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) => rows.map(mapAuditEventRow),

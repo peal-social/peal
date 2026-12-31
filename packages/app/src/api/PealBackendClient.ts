@@ -1,4 +1,6 @@
 import { AdNetwork } from "@peal/shared/Ads";
+import { AnalyticsTimeSeries } from "@peal/shared/AnalyticsTimeSeries";
+import type { CalendarDay } from "@peal/shared/CalendarDay";
 import type { SocialLoginKind } from "@peal/shared/Platforms";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
@@ -10,6 +12,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { ReviewAnswer } from "../state/ReviewBatchDetail.ts";
 import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { configurePostHog, currentPostHogSessionHeader } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
@@ -1163,6 +1166,47 @@ export const createReviewBatchRemote = (
     path: `/api/workspaces/${encodeURIComponent(workspaceId)}/review-batches`,
     schema: CreateReviewBatchResponseSchema,
   });
+
+const ReviewBatchDetailResponseSchema = Schema.Struct({
+  decisions: Schema.Record(Schema.String, ReviewAnswer),
+  /** `null` when the link is closed, or when this person can't share it. */
+  reviewUrl: Schema.NullOr(Schema.String),
+});
+
+/** A review batch with every answer in full, and the link that was sent to the client. */
+export const fetchReviewBatchDetailRemote = (
+  workspaceId: string,
+  reviewBatchId: string,
+): Promise<RemoteResult<typeof ReviewBatchDetailResponseSchema.Type>> =>
+  runBrowserRequestResult(
+    () =>
+      HttpClientRequest.get(
+        apiUrl(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/review-batches/${encodeURIComponent(reviewBatchId)}`,
+        ),
+      ).pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId))),
+    ReviewBatchDetailResponseSchema,
+  );
+
+const AnalyticsTimeSeriesResponseSchema = Schema.Struct({ data: AnalyticsTimeSeries });
+
+/** Daily results between two days, for organic posts or for ads. */
+export const fetchAnalyticsTimeSeriesRemote = (
+  workspaceId: string,
+  query: {
+    readonly from: CalendarDay;
+    readonly scope: "organic" | "paid";
+    readonly to: CalendarDay;
+  },
+): Promise<RemoteResult<{ readonly data: AnalyticsTimeSeries }>> =>
+  runBrowserRequestResult(
+    () =>
+      HttpClientRequest.get(apiUrl("/v1/analytics/timeseries")).pipe(
+        HttpClientRequest.setUrlParams({ from: query.from, scope: query.scope, to: query.to }),
+        HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId)),
+      ),
+    AnalyticsTimeSeriesResponseSchema,
+  );
 
 export const createConnectLinkRemote = (
   workspaceId: string,

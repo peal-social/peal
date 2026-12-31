@@ -1,7 +1,9 @@
 import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
+import { createAdAccountAds } from "@distilled.cloud/meta-business/meta-business";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -67,6 +69,45 @@ const makeCreds = (externalAccountId: string, handle: string) => ({
 });
 
 describe("Platform adapters production readiness", () => {
+  // The SDK's schema leaves `creative_id` out, and drops fields it doesn't know. Peal patches it in.
+  it.effect("sends the creative_id of an existing creative when it creates a Meta ad", () =>
+    Effect.gen(function* () {
+      const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
+      const fakeHttp = PublicHttpFake((request) =>
+        Ref.update(requestsRef, (items) => [...items, recordRequest(request)]).pipe(
+          Effect.as({ body: JSON.stringify({ id: "ad_1" }), status: 200 }),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const { client } = yield* PublicHttp;
+        yield* createAdAccountAds({
+          ad_account_id: "act_123456",
+          adset_id: "adset_1",
+          creative: { creative_id: "creative_1" },
+          name: "Northstar ad",
+          status: "PAUSED",
+        }).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.provide(
+            MetaCredentials.fromAccessToken({ accessToken: Redacted.make("meta_ads_tok") }),
+          ),
+        );
+      }).pipe(Effect.provide(fakeHttp));
+
+      const [sent] = yield* Ref.get(requestsRef);
+      expect(new URL(sent?.url ?? "").pathname).toBe("/v27.0/act_123456/ads");
+      expect(sent?.bodyText).toBe(
+        JSON.stringify({
+          adset_id: "adset_1",
+          creative: { creative_id: "creative_1" },
+          name: "Northstar ad",
+          status: "PAUSED",
+        }),
+      );
+    }),
+  );
+
   it.effect(
     "aligns Meta adapters (Instagram, Facebook, Meta Ads) to Graph API v27.0 and Google Ads adapter to v26",
     () =>

@@ -61,7 +61,7 @@ import { MediaStorageMemory, resolveMediaPublicUrl } from "../src/media/MediaSto
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { publishJobId } from "../src/workers/JobIds.ts";
+import { publishJobId, publishTargetRetryJobId } from "../src/workers/JobIds.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 
 interface PublishCallRecord {
@@ -1494,10 +1494,23 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
 
             // 3. Create YouTube draft post in target workspace
             const ytPostId = PostId.make("post_yt_approve_1");
+            const store = yield* OperationalStore;
+            const ytVideoId = MediaAssetId.make("med_yt_approve_video");
+            yield* store.saveMediaAsset({
+              byteSize: 4096,
+              contentType: "video/mp4",
+              createdAtIso: "2026-12-20T00:00:00.000Z",
+              fileName: "trailer.mp4",
+              mediaAssetId: ytVideoId,
+              objectKey: `workspaces/${wsId}/media/${ytVideoId}/trailer.mp4`,
+              publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${ytVideoId}/trailer.mp4`,
+              workspaceId: wsId,
+            });
+
             yield* peal.CreatePost(
               new CreatePost({
                 idempotencyKey: "idem_yt_approve_1",
-                parts: [{ mediaIds: [], text: "YouTube release trailer" }],
+                parts: [{ mediaIds: [ytVideoId], text: "YouTube release trailer" }],
                 postId: ytPostId,
                 targets: [
                   {
@@ -1771,19 +1784,24 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               targetId: tgtB,
             });
 
-            // Verify WorkspacePosts reflects "scheduled" and publish job is enqueued
+            // Verify WorkspacePosts reflects "publishing" (preserving original scheduledAt) and single-target retry job is enqueued
             yield* harness.runtime.control.drain;
-            const scheduledView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
-            expect(scheduledView?.posts[postId]?.status).toBe("scheduled");
+            const retriedView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+            const retriedPost = retriedView?.posts[postId];
+            expect(retriedPost?.status).toBe("publishing");
+            expect(retriedPost?.scheduledAt).toEqual(DateTime.makeUnsafe(nowMs - 1_000));
 
-            const rearmedJob = yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
-            expect(rearmedJob?.status).toBe("pending");
+            const retryJob = yield* waitForJob(
+              harness.runtime,
+              publishTargetRetryJobId({ postId, round: 2, targetId: tgtB, workspaceId: wsId }).id,
+            );
+            expect(retryJob?.status).toBe("pending");
 
-            // Wait slightly past scheduledAt so job is due, then dispatch Round 2
+            // Wait slightly past scheduledAt so job is due, then dispatch Round 2 (ONLY tgtB runs!)
             yield* Effect.sleep(Duration.millis(15));
             const r2 = yield* runPostDispatchOnce(10);
             expect(r2.publishedTargets).toBe(1);
-            expect(r2.deduplicatedTargets).toBe(1);
+            expect(r2.deduplicatedTargets).toBe(0);
             expect(r2.failedTargets).toBe(0);
             yield* harness.runtime.control.drain;
 
@@ -1863,9 +1881,262 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               Schema.decodeUnknownSync(ErrorEnvelopeSchema)(fullyPublishedJson).error.code,
             ).toBe("TARGET_ALREADY_PUBLISHED");
 
-            // Verify job still exists in OperationalStore for the completed retry post
-            const completedRetryJob = yield* store.getJob(publishJobId(wsId, postId).id);
+            // Verify retry job completed in OperationalStore for the single-target retry post
+            const completedRetryJob = yield* store.getJob(
+              publishTargetRetryJobId({ postId, round: 2, targetId: tgtB, workspaceId: wsId }).id,
+            );
             expect(completedRetryJob?.status).toBe("completed");
+          }).pipe(Effect.provide(sharedLayer));
+        }).pipe(Effect.scoped);
+      },
+    );
+
+    it.live(
+      "isolates single-target RetryTarget when multiple targets failed without touching sibling failed targets or scheduledAt",
+      () => {
+        let failA = true;
+        const harness = makeHarness({
+          onPublish: (platform, input) => {
+            if (input.credentials.externalAccountId.startsWith("ext_a_") && failA) {
+              return Effect.fail(
+                new SocialAdapterError({
+                  kind: "content_rejected",
+                  platform,
+                  reason: "422 rejected on A",
+                }),
+              );
+            }
+            if (input.credentials.externalAccountId.startsWith("ext_b_")) {
+              return Effect.fail(
+                new SocialAdapterError({
+                  kind: "content_rejected",
+                  platform,
+                  reason: "422 rejected on B",
+                }),
+              );
+            }
+
+            return Effect.void;
+          },
+        });
+
+        return Effect.gen(function* () {
+          const { handler, sharedLayer } = yield* harness.buildWithHttp;
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const peal = yield* PealApi.Client;
+            const { ownerHeaders, ownerId, socA, socB, wsId } = yield* seedWorkspaceWithTwoAccounts(
+              { workspaceId: "ws_rest_retry_iso" },
+            );
+
+            yield* auth.registerApiKey({
+              apiKeyId: ApiKeyId.make("key_rest_retry_iso"),
+              revoked: false,
+              role: "owner",
+              scopes: ["workspace:read", "workspace:write", "workspace:publish"],
+              secret: "sk_test_synthetic_retry_iso",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            const pubHeaders = { authorization: "Bearer sk_test_synthetic_retry_iso" };
+
+            const postId = PostId.make("post_retry_iso_1");
+            const tgtA = PostTargetId.make("tgt_iso_a");
+            const tgtB = PostTargetId.make("tgt_iso_b");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "idem_retry_iso_1",
+                parts: [{ mediaIds: [], text: "Sibling isolation retry test" }],
+                postId,
+                targets: [
+                  { platform: "bluesky", socialAccountId: socA, targetId: tgtA },
+                  { platform: "bluesky", socialAccountId: socB, targetId: tgtB },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+
+            const originalScheduledAtMs = (yield* Clock.currentTimeMillis) - 5_000;
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId,
+                scheduledAt: DateTime.makeUnsafe(originalScheduledAtMs),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
+
+            // Round 1: both tgtA and tgtB fail
+            const round1 = yield* runPostDispatchOnce(10);
+            expect(round1.failedTargets).toBe(2);
+            yield* harness.runtime.control.drain;
+
+            const failedCallsBefore = harness.calls.length;
+            failA = false;
+
+            // Retry ONLY tgtA
+            const retryRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`https://api.peal.example/v1/posts/${postId}/targets/${tgtA}/retry`, {
+                  headers: pubHeaders,
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(retryRes.status).toBe(200);
+            yield* waitForJob(
+              harness.runtime,
+              publishTargetRetryJobId({ postId, round: 2, targetId: tgtA, workspaceId: wsId }).id,
+            );
+            yield* Effect.sleep(Duration.millis(15));
+
+            // Round 2: ONLY tgtA is dispatched; tgtB stays failed and is never re-invoked!
+            const round2 = yield* runPostDispatchOnce(10);
+            expect(round2.publishedTargets).toBe(1);
+            expect(round2.failedTargets).toBe(0);
+            expect(harness.calls.length).toBe(failedCallsBefore + 1);
+            expect(harness.calls.at(-1)?.externalAccountId.startsWith("ext_a_")).toBe(true);
+            yield* harness.runtime.control.drain;
+
+            const view = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+            const post = view?.posts[postId];
+            expect(post?.status).toBe("partialFailure");
+            expect(post?.scheduledAt).toEqual(DateTime.makeUnsafe(originalScheduledAtMs));
+            expect(post?.targets?.find((target) => target.targetId === tgtA)?.status).toBe(
+              "published",
+            );
+            expect(post?.targets?.find((target) => target.targetId === tgtB)?.status).toBe(
+              "failed",
+            );
+            expect(post?.targets?.find((target) => target.targetId === tgtB)?.failureReason).toBe(
+              "422 rejected on B",
+            );
+          }).pipe(Effect.provide(sharedLayer));
+        }).pipe(Effect.scoped);
+      },
+    );
+
+    it.live(
+      "rejects invalid posts on POST /v1/SchedulePost with HTTP 422 PostValidationFailed (300-char X, text-only Instagram, 3-part LinkedIn)",
+      () => {
+        const harness = makeHarness();
+
+        return Effect.gen(function* () {
+          const { handler, sharedLayer } = yield* harness.buildWithHttp;
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const peal = yield* PealApi.Client;
+            const { ownerHeaders, ownerId, socA, wsId } = yield* seedWorkspaceWithTwoAccounts({
+              workspaceId: "ws_sched_validate_422",
+            });
+
+            yield* auth.registerApiKey({
+              apiKeyId: ApiKeyId.make("key_sched_validate_422"),
+              revoked: false,
+              role: "owner",
+              scopes: ["workspace:read", "workspace:write", "workspace:publish"],
+              secret: "sk_test_synthetic_sched_422",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            const pubHeaders = {
+              authorization: "Bearer sk_test_synthetic_sched_422",
+              "content-type": "application/json",
+            };
+            const scheduledAtIso = "2027-01-15T12:00:00.000Z";
+
+            const scheduleOverHttp = (postId: string) =>
+              Effect.promise(() =>
+                handler(
+                  new Request("https://api.peal.example/v1/SchedulePost", {
+                    body: JSON.stringify({
+                      input: {
+                        postId,
+                        scheduledAt: scheduledAtIso,
+                        timeZone: "UTC",
+                        workspaceId: wsId,
+                      },
+                    }),
+                    headers: pubHeaders,
+                    method: "POST",
+                  }),
+                ),
+              );
+
+            // 1. 300-char X tweet -> 422 text_too_long
+            const xPostId = PostId.make("post_val_x_long");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "idem_val_x_long",
+                parts: [{ mediaIds: [], text: "x".repeat(300) }],
+                postId: xPostId,
+                targets: [
+                  { platform: "x", socialAccountId: socA, targetId: PostTargetId.make("tgt_vx") },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            const xRes = yield* scheduleOverHttp(xPostId);
+            expect(xRes.status).toBe(422);
+            const xJson = yield* Effect.promise(() => xRes.text());
+            expect(xJson).toContain("PostValidationFailed");
+            expect(xJson).toContain("text_too_long");
+
+            // 2. Text-only Instagram post -> 422 media_required
+            const igPostId = PostId.make("post_val_ig_nomedia");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "idem_val_ig_nomedia",
+                parts: [{ mediaIds: [], text: "Instagram without media" }],
+                postId: igPostId,
+                targets: [
+                  {
+                    platform: "instagram",
+                    socialAccountId: socA,
+                    targetId: PostTargetId.make("tgt_vig"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            const igRes = yield* scheduleOverHttp(igPostId);
+            expect(igRes.status).toBe(422);
+            const igJson = yield* Effect.promise(() => igRes.text());
+            expect(igJson).toContain("PostValidationFailed");
+            expect(igJson).toContain("media_required");
+
+            // 3. 3-part LinkedIn post -> 422 too_many_follow_ups
+            const liPostId = PostId.make("post_val_li_3parts");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "idem_val_li_3parts",
+                parts: [
+                  { mediaIds: [], text: "Part 1" },
+                  { mediaIds: [], text: "Part 2" },
+                  { mediaIds: [], text: "Part 3" },
+                ],
+                postId: liPostId,
+                targets: [
+                  {
+                    platform: "linkedin",
+                    socialAccountId: socA,
+                    targetId: PostTargetId.make("tgt_vli"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            const liRes = yield* scheduleOverHttp(liPostId);
+            expect(liRes.status).toBe(422);
+            const liJson = yield* Effect.promise(() => liRes.text());
+            expect(liJson).toContain("PostValidationFailed");
+            expect(liJson).toContain("too_many_follow_ups");
           }).pipe(Effect.provide(sharedLayer));
         }).pipe(Effect.scoped);
       },

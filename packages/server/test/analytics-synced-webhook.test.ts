@@ -1363,12 +1363,15 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
                 },
                 {
                   attributionWindow: "1d_view_7d_click",
-                  campaignName: "Good Campaign",
+                  budgetLevel: "adset",
+                  campaignName: `Good Campaign ${"x".repeat(300)}`,
+                  campaignStatus: "paused",
                   clicks: 12,
                   conversionAction: "purchase",
                   conversionValueUsdCents: 2100,
                   conversions: Number.NaN,
                   currency: "",
+                  dailyBudgetCents: 4500,
                   externalCampaignId: "good",
                   impressions: 300,
                   network,
@@ -1408,6 +1411,12 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const recordedPaid = Object.values(analyticsView?.paidCampaigns ?? {});
           expect(recordedPaid).toHaveLength(1);
           expect(recordedPaid[0]?.campaignId).toBe("good");
+          expect(recordedPaid[0]).toMatchObject({
+            budgetLevel: "adset",
+            campaignName: `Good Campaign ${"x".repeat(242)}`,
+            campaignStatus: "paused",
+            dailyBudgetCents: 4500,
+          });
           expect(recordedPaid[0]?.conversions).toBe(0);
           expect(recordedPaid[0]?.currency).toBe("USD");
 

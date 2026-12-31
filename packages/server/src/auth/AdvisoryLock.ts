@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { identity } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -14,19 +15,43 @@ export class AdvisoryLockError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
-const memoryLocks = new Map<string, Semaphore.Semaphore>();
+interface ProcessLock {
+  readonly semaphore: Semaphore.Semaphore;
+  users: number;
+}
 
-const getMemorySemaphore = (lockKey: string): Semaphore.Semaphore => {
-  const existing = memoryLocks.get(lockKey);
-  if (existing !== undefined) {
-    return existing;
-  }
+const processLocks = new Map<string, ProcessLock>();
 
-  const created = Semaphore.makeUnsafe(1);
-  memoryLocks.set(lockKey, created);
+/** Runs one effect at a time for each key in this process, and forgets keys nobody uses. */
+const withProcessLock = <A, E, R>(
+  lockKey: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const lock = processLocks.get(lockKey) ?? { semaphore: Semaphore.makeUnsafe(1), users: 0 };
+      processLocks.set(lockKey, lock);
+      lock.users += 1;
 
-  return created;
-};
+      return lock;
+    }),
+    ({ semaphore }) => semaphore.withPermits(1)(effect),
+    (lock) =>
+      Effect.sync(() => {
+        lock.users -= 1;
+        if (lock.users === 0) {
+          processLocks.delete(lockKey);
+        }
+      }),
+  );
+
+export interface AdvisoryLockOptions {
+  /**
+   * Shared by locks whose effects need more connections of the same pool. Each held lock keeps one
+   * for itself, so without a limit well below the pool size they could all wait for each other.
+   */
+  readonly connections?: Semaphore.Semaphore;
+}
 
 /**
  * Distributed per-key advisory lock for rotating OAuth refresh tokens (TikTok, X, Bluesky)
@@ -41,18 +66,20 @@ const getMemorySemaphore = (lockKey: string): Semaphore.Semaphore => {
 export const withAdvisoryLock = <A, E, R>(
   lockKey: string,
   effect: Effect.Effect<A, E, R>,
+  { connections }: AdvisoryLockOptions = {},
 ): Effect.Effect<A, E | AdvisoryLockError, R> =>
   Effect.gen(function* () {
     const maybeSql = yield* Effect.serviceOption(SqlClient);
-    const localSemaphore = getMemorySemaphore(lockKey);
 
     if (Option.isNone(maybeSql) || maybeSql.value.driver === "pglite") {
-      return yield* localSemaphore.withPermits(1)(effect);
+      return yield* withProcessLock(lockKey, effect);
     }
 
     const sql = maybeSql.value;
+    const withConnection = connections?.withPermits(1) ?? identity;
 
-    return yield* localSemaphore.withPermits(1)(
+    return yield* withProcessLock(
+      lockKey,
       Effect.scoped(
         Effect.gen(function* () {
           const connection = yield* sql.reserve.pipe(
@@ -81,7 +108,7 @@ export const withAdvisoryLock = <A, E, R>(
             () => releasePostgresAdvisoryLock(sql, onConn, lockKey),
           );
         }),
-      ),
+      ).pipe(withConnection),
     );
   });
 

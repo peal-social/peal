@@ -7,7 +7,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
-import { AdAdapterRegistry, AdCredentialStore } from "../src/adapters/ads/AdAdapter.ts";
+import {
+  AdAdapterError,
+  AdAdapterRegistry,
+  AdCredentialStore,
+} from "../src/adapters/ads/AdAdapter.ts";
 import { AdExecutorLive } from "../src/adapters/Registry.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
@@ -122,4 +126,36 @@ test("a pause that may have run before doesn't take its own status for the previ
   expect((await pause({}, "PAUSED")).previousValueSnapshot).toBe("PAUSED");
   expect((await pause({ mayHaveRunBefore: true }, "PAUSED")).previousValueSnapshot).toBe("ACTIVE");
   expect((await pause({ mayHaveRunBefore: true }, "ACTIVE")).previousValueSnapshot).toBe("ACTIVE");
+});
+
+test("a credential the network quotes never reaches the reason a member reads", async () => {
+  const token = `EAA${"x9".repeat(20)}`;
+  const refused = new AdAdapterError({
+    kind: "auth_expired",
+    network: "meta",
+    reason: `Malformed access token ${token}`,
+  });
+  const registry = Layer.succeed(AdAdapterRegistry, {
+    get: () => ({
+      applyAndVerify: () => Effect.fail(refused),
+      fetchCampaignSnapshots: () => Effect.succeed([]),
+      network: "meta" as const,
+      readCampaignBudget: () => Effect.fail(refused),
+      rollbackChange: () => Effect.fail(refused),
+    }),
+  });
+  const outcome = await Effect.runPromise(
+    Effect.flatMap(AdExecutor, (executor) =>
+      executor.rollbackChange({ ...target, previousValueSnapshot: "ACTIVE" }),
+    ).pipe(
+      Effect.result,
+      Effect.provide(
+        AdExecutorLive.pipe(Layer.provide(registry), Layer.provideMerge(makeInfra([], false))),
+      ),
+    ),
+  );
+
+  const reason = Result.isFailure(outcome) ? outcome.failure.reason : "";
+  expect(reason).toStartWith("Malformed access token");
+  expect(reason).not.toContain(token);
 });

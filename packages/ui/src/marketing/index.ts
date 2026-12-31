@@ -90,7 +90,7 @@ const tierCopy: Readonly<
 > = {
   agency: {
     badge: "For client work",
-    ctaHref: "https://app.peal.social/onboarding/welcome?plan=agency",
+    ctaHref: "https://app.peal.social/signup?plan=agency",
     ctaLabel: `Start Agency (${formatUsdCents(planRateCard.agency.monthlyPriceUsdCents)}/mo)`,
     description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} social accounts and ${formatInteger(planRateCard.agency.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: true,
@@ -110,7 +110,7 @@ const tierCopy: Readonly<
   },
   pro: {
     badge: "For one brand",
-    ctaHref: "https://app.peal.social/onboarding/welcome?plan=pro",
+    ctaHref: "https://app.peal.social/signup?plan=pro",
     ctaLabel: `Start Pro (${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)}/mo)`,
     description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} social accounts and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: false,
@@ -120,7 +120,7 @@ const tierCopy: Readonly<
   },
   scale: {
     badge: "For many brands",
-    ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
+    ctaHref: "https://app.peal.social/signup?plan=scale",
     ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
     description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each extra account, and ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: false,

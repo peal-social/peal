@@ -457,6 +457,26 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             return { body: "binary-bytes", headers: { "content-type": "video/mp4" }, status: 200 };
           }
 
+          if (request.url === "https://plc.directory/did:plc:northwind") {
+            return {
+              body: JSON.stringify({
+                id: "did:plc:northwind",
+                service: [
+                  {
+                    id: "#atproto_pds",
+                    serviceEndpoint: "https://morel.us-east.host.bsky.network",
+                    type: "AtprotoPersonalDataServer",
+                  },
+                ],
+              }),
+              status: 200,
+            };
+          }
+
+          if (request.url.includes("com.atproto.server.getServiceAuth")) {
+            return { body: JSON.stringify({ token: "bsky_service_jwt" }), status: 200 };
+          }
+
           if (request.url.includes("app.bsky.video.uploadVideo")) {
             return {
               body: JSON.stringify({ jobId: "bsky_job_1", state: "JOB_STATE_PROCESSING" }),

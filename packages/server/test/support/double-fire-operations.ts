@@ -1,5 +1,18 @@
-import { ConnectAdAccount, RecordTargetOutcome, StartPostPublishing } from "@peal/domain";
-import { AdAccountId, PostId, PostTargetId, UserId } from "@peal/shared/Ids";
+import {
+  ConnectAdAccount,
+  ConnectSocialAccount,
+  RecordTargetOutcome,
+  StartPostPublishing,
+} from "@peal/domain";
+import {
+  AdAccountId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import type * as Context from "effect/Context";
@@ -42,7 +55,12 @@ import type { PealWorkerName } from "../../src/workers/WorkerMetrics.ts";
 import { runScheduledJobRetentionOnce } from "../../src/workers/WorkerSupervisor.ts";
 import { syncIdleAdAccount } from "./adBudget.ts";
 import type { DoubleFireServer, World } from "./double-fire-server.ts";
-import { API_URL, RESEND_WEBHOOK_SECRET, STRIPE_WEBHOOK_SECRET } from "./double-fire-server.ts";
+import {
+  API_URL,
+  RESEND_WEBHOOK_SECRET,
+  STRIPE_WEBHOOK_SECRET,
+  UNANSWERED_VALUE,
+} from "./double-fire-server.ts";
 import { inAWeek } from "./memory-server.ts";
 
 export interface Answer {
@@ -189,22 +207,59 @@ const withWebhook = run("RegisterWebhookEndpoint", (world) => ({
   url: "https://hooks.example/peal",
 }));
 
-const socialAccountInput = (platform: string) => (world: World) => ({
-  displayName: "Synthetic",
-  externalAccountId: `ext_${world.tag}`,
-  handle: "@synthetic",
-  loginKind: null,
-  platform,
-  socialAccountId: accountOf(world),
-  tokenExpiresAt: null,
-  vaultRef: `vault:${world.tag}`,
-});
+const connectSocialAccountInProcess = (
+  server: DoubleFireServer,
+  world: World,
+  input: {
+    readonly externalAccountId?: string;
+    readonly platform: SocialPlatform;
+    readonly socialAccountId?: string;
+  },
+) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const sysHeaders = yield* auth.internalSystemHeaders("double-fire-setup");
+    const socialAccountId = input.socialAccountId ?? accountOf(world);
+    yield* server.peal.ConnectSocialAccount(
+      new ConnectSocialAccount({
+        displayName: "Synthetic",
+        externalAccountId: input.externalAccountId ?? `ext_${world.tag}`,
+        handle: "@synthetic",
+        loginKind: null,
+        platform: input.platform,
+        socialAccountId: SocialAccountId.make(socialAccountId),
+        tokenExpiresAt: null,
+        vaultRef: `vault:${world.tag}`,
+        workspaceId: WorkspaceId.make(world.workspaceId),
+      }),
+      { headers: sysHeaders },
+    );
+  }).pipe(Effect.provideContext(server.context));
+
+const connectAdAccountInProcess: Setup = (server, world) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const sysHeaders = yield* auth.internalSystemHeaders("double-fire-setup");
+    yield* server.peal.ConnectAdAccount(
+      new ConnectAdAccount({
+        adAccountId: AdAccountId.make(adAccountOf(world)),
+        currency: "USD",
+        defaultAttributionWindow: "7d_click",
+        displayName: "Ads",
+        externalAccountId: `act_${world.tag}`,
+        network: "meta",
+        vaultRef: `vault_${world.tag}`,
+        workspaceId: WorkspaceId.make(world.workspaceId),
+      }),
+      { headers: sysHeaders },
+    );
+  }).pipe(Effect.provideContext(server.context));
 
 const withAccount =
   (platform: "linkedin" | "x" = "linkedin"): Setup =>
   (server, world) =>
     Effect.gen(function* () {
-      yield* run("ConnectSocialAccount", socialAccountInput(platform))(server, world);
+      yield* connectSocialAccountInProcess(server, world, { platform });
       const vault = yield* TokenVault;
       yield* vault.storeSocialCredential({
         accountRefId: accountOf(world),
@@ -309,19 +364,9 @@ const readyInput = (world: World) => ({
   width: null,
 });
 
-const adAccountInput = (world: World) => ({
-  adAccountId: adAccountOf(world),
-  currency: "USD",
-  defaultAttributionWindow: "7d_click",
-  displayName: "Ads",
-  externalAccountId: `act_${world.tag}`,
-  network: "meta",
-  vaultRef: `vault_${world.tag}`,
-});
-
 const withAdAccount: Setup = (server, world) =>
   Effect.gen(function* () {
-    yield* run("ConnectAdAccount", adAccountInput)(server, world);
+    yield* connectAdAccountInProcess(server, world);
     yield* run("ConfigureAdAccountWrites", () => ({
       adAccountId: adAccountOf(world),
       dailyBudgetCapCents: 20_000,
@@ -393,6 +438,18 @@ const withVerifiedChange: Setup = (server, world) =>
     yield* withProposal(server, world);
     yield* run("ApproveAdChange", approveInput)(server, world);
     yield* sheetSays(server, world, '"status":"verified"');
+  });
+
+const withUnknownOutcome: Setup = (server, world) =>
+  Effect.gen(function* () {
+    yield* withAdAccount(server, world);
+    yield* run("ProposeAdChange", (proposer) => ({
+      ...proposalInput(proposer),
+      proposedValue: UNANSWERED_VALUE,
+    }))(server, world);
+    yield* sheetSays(server, world, '"currentDailyBudgetMinorUnits":10000');
+    yield* run("ApproveAdChange", approveInput)(server, world);
+    yield* sheetSays(server, world, '"status":"outcomeUnknown"');
   });
 
 const subscriptionOf = ({ tag }: World) => `sub_${tag}`;
@@ -592,9 +649,6 @@ const commands: readonly Operation[] = [
     ({ tag }) => ({ apiKeyId: `issued_${tag}` }),
     run("IssueApiKey", issueKeyInput),
   ),
-  ...domainCommand("ConnectSocialAccount", socialAccountInput("linkedin"), withWebhook, {
-    needsCommandId: true,
-  }),
   ...domainCommand(
     "DisconnectSocialAccount",
     (world) => ({ socialAccountId: accountOf(world) }),
@@ -688,7 +742,6 @@ const commands: readonly Operation[] = [
     (world) => ({ reviewBatchId: batchOf(world) }),
     all(withPost, withReviewBatch),
   ),
-  ...domainCommand("ConnectAdAccount", adAccountInput, undefined, { needsCommandId: true }),
   ...domainCommand(
     "ConfigureAdAccountWrites",
     (world) => ({
@@ -697,7 +750,7 @@ const commands: readonly Operation[] = [
       enableWrites: true,
       monthlySpendCeilingCents: 50_000,
     }),
-    run("ConnectAdAccount", adAccountInput),
+    connectAdAccountInProcess,
   ),
   ...domainCommand(
     "DisconnectAdAccount",
@@ -710,6 +763,11 @@ const commands: readonly Operation[] = [
     "RejectAdChange",
     (world) => ({ proposalId: proposalOf(world), reason: "No" }),
     all(withWebhook, withProposal),
+  ),
+  ...domainCommand(
+    "ResolveAdChangeOutcome",
+    (world) => ({ outcome: "applied", proposalId: proposalOf(world) }),
+    all(withWebhook, withUnknownOutcome),
   ),
   ...domainCommand(
     "RollbackAdChange",
@@ -1652,7 +1710,7 @@ const metaCallback = (path: string, setup: Setup): Operation => ({
 
 const withThreadsAccount: Setup = (server, world) =>
   Effect.gen(function* () {
-    yield* run("ConnectSocialAccount", socialAccountInput("threads"))(server, world);
+    yield* connectSocialAccountInProcess(server, world, { platform: "threads" });
     const vault = yield* TokenVault;
     yield* vault.storeSocialCredential({
       accountRefId: accountOf(world),
@@ -1816,7 +1874,7 @@ const withQueuedDelivery = all(withWebhook, (server, world) =>
 /** A login that ends within the hour, so the next cycle trades its refresh token for a new one. */
 const withExpiringLogin: Setup = (server, world) =>
   Effect.gen(function* () {
-    yield* run("ConnectSocialAccount", socialAccountInput("x"))(server, world);
+    yield* connectSocialAccountInProcess(server, world, { platform: "x" });
     const nowMs = yield* Clock.currentTimeMillis;
     const vault = yield* TokenVault;
     yield* vault.storeSocialCredential({
@@ -1842,11 +1900,11 @@ const connectFourAccounts: Setup = (server, world) =>
     (suffix) =>
       Effect.gen(function* () {
         const accountRefId = `${accountOf(world)}${suffix}`;
-        yield* run("ConnectSocialAccount", () => ({
-          ...socialAccountInput("linkedin")(world),
+        yield* connectSocialAccountInProcess(server, world, {
           externalAccountId: `ext_${world.tag}${suffix}`,
+          platform: "linkedin",
           socialAccountId: accountRefId,
-        }))(server, world);
+        });
         const vault = yield* TokenVault;
         yield* vault.storeSocialCredential({
           accountRefId,
@@ -1869,7 +1927,7 @@ const connectFourAccounts: Setup = (server, world) =>
 /** An account on a Bluesky server someone else runs, with a login about to end. */
 const withIndependentAccount: Setup = (server, world) =>
   Effect.gen(function* () {
-    yield* run("ConnectSocialAccount", socialAccountInput("bluesky"))(server, world);
+    yield* connectSocialAccountInProcess(server, world, { platform: "bluesky" });
     const nowMs = yield* Clock.currentTimeMillis;
     const vault = yield* TokenVault;
     yield* vault.storeSocialCredential({

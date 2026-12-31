@@ -84,6 +84,8 @@ export const GET: APIRoute = async () => {
       `- [Connect an agent with MCP](${SITE_ORIGIN}/docs/mcp.md): ${mcpDescription}`,
       `- [Errors](${SITE_ORIGIN}/docs/developers/errors.md): ${errorsDescription}`,
       `- [Agent skill](${SITE_ORIGIN}/SKILL.md): Installable SKILL.md for coding agents, with MCP tools, CLI usage, and safety rules.`,
+      `- [Agent skills discovery index](${SITE_ORIGIN}/.well-known/agent-skills/index.json): Machine-readable skill metadata, SHA-256 digests, MCP endpoint, and OpenAPI spec URL.`,
+      "- [Live demo](https://app.peal.social/demo): Interactive workspace sandbox with no account required.",
       "",
       "## Documentation sections",
       "",

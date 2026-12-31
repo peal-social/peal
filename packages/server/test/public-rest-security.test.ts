@@ -963,6 +963,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       ["GET", "/v1/analytics/accounts"],
       ["GET", "/v1/analytics/ads"],
       ["GET", "/v1/analytics/delta"],
+      ["GET", "/v1/analytics/timeseries?scope=organic&from=2026-12-01&to=2026-12-07"],
+      ["GET", "/v1/analytics/timeseries?scope=paid&from=2026-12-01&to=2026-12-07"],
       ["GET", "/v1/usage"],
       ["POST", "/v1/webhooks/endpoints/whe_unread/deliveries/whd_unread/replay"],
       ["PATCH", "/v1/ads/accounts/ad_unread", adAccount],

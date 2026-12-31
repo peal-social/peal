@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import { PealApi, pealMcpExpose } from "@peal/domain";
-import { McpProtocol, McpServer } from "effect/ai";
+import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { INTERNAL_DOMAIN_SYNC_HEADER, RequestDomainSyncId } from "../http/DomainSync.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import { withErrorHints } from "./McpErrorHints.ts";
 import { MAX_MCP_SESSIONS } from "./McpSessions.ts";
 
 /** Path of the Remote MCP protected resource. */
@@ -67,28 +68,111 @@ const mcpRequestHeaders = Effect.gen(function* () {
   return syncId !== undefined ? Headers.set(cleaned, INTERNAL_DOMAIN_SYNC_HEADER, syncId) : cleaned;
 });
 
+type McpCommand = Exclude<(typeof pealMcpExpose)[number], `${string}.get`>;
+
+interface CommandHints {
+  /** It takes something away that can't be brought back. */
+  readonly destructive: boolean;
+  /** The same call sent twice does no more than once, even when the second is refused. */
+  readonly idempotent: boolean;
+  /** It reaches people outside the workspace by itself. */
+  readonly openWorld: boolean;
+}
+
+const commandHints: Readonly<Record<McpCommand, CommandHints>> = {
+  CancelPost: { destructive: true, idempotent: true, openWorld: false },
+  ConfigureQueueSlots: { destructive: false, idempotent: true, openWorld: false },
+  CreatePost: { destructive: false, idempotent: true, openWorld: false },
+  CreateReviewBatch: { destructive: false, idempotent: true, openWorld: false },
+  MarkMediaReady: { destructive: false, idempotent: true, openWorld: false },
+  ProposeAdChange: { destructive: false, idempotent: true, openWorld: false },
+  ReserveMediaUpload: { destructive: false, idempotent: true, openWorld: false },
+  SchedulePost: { destructive: false, idempotent: true, openWorld: true },
+  SubmitPostForReview: { destructive: false, idempotent: true, openWorld: false },
+  UpdatePost: { destructive: false, idempotent: true, openWorld: false },
+};
+
+const commandHintsByTool: ReadonlyMap<string, CommandHints> = new Map(
+  Object.entries(commandHints).map(([name, hints]) => [
+    DomainAi.toolName({ api: PealApi.apiName, name, operation: "send" }),
+    hints,
+  ]),
+);
+
+const describeTool = ([name, tool]: readonly [string, Tool.Any]): Tool.Any => {
+  const hints = commandHintsByTool.get(name);
+  if (hints === undefined) {
+    return tool
+      .setFailure(withErrorHints(tool.failureSchema, "Read"))
+      .annotate(Tool.OpenWorld, false);
+  }
+
+  return tool
+    .setFailure(withErrorHints(tool.failureSchema, "Command"))
+    .annotate(Tool.Destructive, hints.destructive)
+    .annotate(Tool.Idempotent, hints.idempotent)
+    .annotate(Tool.OpenWorld, hints.openWorld);
+};
+
+const domainTools = DomainAi.toToolkit(PealApi, {
+  expose: pealMcpExpose,
+  headers: mcpRequestHeaders,
+});
+
+/**
+ * Typed as if it held no tools: with `Tool.Any`, the layer would require `any`, and nothing would
+ * check that its services are provided. `domainTools.layer` answers every tool.
+ */
+const describedTools: Toolkit.Toolkit<Record<never, Tool.Any>> = Toolkit.make(
+  ...Object.entries(domainTools.toolkit.tools).map(describeTool),
+);
+
 /**
  * Domain-derived MCP tools layer with strong consistency so an agent's read tool
  * immediately observes writes it just committed.
  */
-export const PealMcpToolsLayer = DomainAi.toMcp(PealApi, {
-  expose: pealMcpExpose,
-  headers: mcpRequestHeaders,
-}).pipe(Layer.provide(Layer.succeed(Domain.DefaultConsistency, "strong")));
+export const PealMcpToolsLayer = McpServer.toolkit(describedTools).pipe(
+  Layer.provide(domainTools.layer),
+  Layer.provide(Layer.succeed(Domain.DefaultConsistency, "strong")),
+);
 
 /**
- * Streamable HTTP MCP transport mounted at `/api/mcp` (`v2025_11_25`
- * for long-lived Node/Bun/Docker processes).
+ * `2025-03-26` lets one request carry any number of calls, which the request limits would count as
+ * one. Later versions dropped batches, so a client sends each message on its own.
  */
+const v2025_03_26WithoutBatches: typeof McpProtocol.v2025_03_26 = {
+  ...McpProtocol.v2025_03_26,
+  runtime: {
+    ...McpProtocol.v2025_03_26.runtime,
+    transport: {
+      ...McpProtocol.v2025_03_26.runtime.transport,
+      jsonRpc: { acceptsBatches: false },
+    },
+  },
+};
+
+/** Streamable HTTP MCP transport mounted at `/api/mcp`, for long-lived Node/Bun/Docker processes. */
 export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
   Layer.provide(
     McpServer.layerHttp({
       allowSessionTermination: true,
+      // The tools never change while the server runs, so there is nothing to subscribe to.
+      allowSubscriptions: false,
+      description: "Schedule social posts and propose ad changes in a Peal workspace.",
+      instructions:
+        "Read the workspace's connections before you write a post: its targets need their account ids. Every id you choose, such as postId, makes a call safe to send again. You can propose an ad change, but only an owner can approve it, in the Peal app. When a call fails, its hint says what to do next.",
       maxSessions: MAX_MCP_SESSIONS,
       name: "peal",
       path: MCP_RESOURCE_PATH,
-      protocols: [McpProtocol.v2025_11_25],
+      // A client that asks for a version Peal doesn't know is offered the first one.
+      protocols: [
+        McpProtocol.v2025_11_25,
+        McpProtocol.v2025_06_18,
+        v2025_03_26WithoutBatches,
+        McpProtocol.v2024_11_05,
+      ],
       version: "0.1.0",
+      websiteUrl: "https://peal.social",
     }),
   ),
 );
@@ -130,42 +214,5 @@ export const formatMcpCompactAnalytics = (input: {
     paidCampaignsCount: input.paidCampaigns?.length ?? 0,
     paidSpendMinorUnitsTotal,
     strictSeparationInvariant: "organic_and_paid_never_blended",
-  };
-};
-
-export interface McpErrorHint {
-  readonly code: string;
-  readonly hint: string;
-  readonly isError: true;
-  readonly retryable: boolean;
-}
-
-/**
- * Formats structured MCP `isError: true` hints so agents self-recover cleanly
- * without guessing or attempting forbidden human-only actions.
- */
-export const formatMcpErrorHint = (code: string, message: string): McpErrorHint => {
-  if (code === "HUMAN_SESSION_REQUIRED") {
-    return {
-      code,
-      hint: `${message} Surface the Change Sheet or approval URL to a human workspace owner instead of retrying via MCP.`,
-      isError: true,
-      retryable: false,
-    };
-  }
-  if (code === "RATE_LIMITED") {
-    return {
-      code,
-      hint: `${message} Respect Retry-After before re-issuing this MCP call.`,
-      isError: true,
-      retryable: true,
-    };
-  }
-
-  return {
-    code,
-    hint: message,
-    isError: true,
-    retryable: code === "UPSTREAM_UNAVAILABLE",
   };
 };

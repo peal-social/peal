@@ -38,6 +38,34 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "idx_peal_scheduled_jobs_running_lease",
 ];
 
+/** Every operational table that holds data of one workspace, in the order an erasure empties them. */
+export const WORKSPACE_DATA_TABLES = [
+  "peal_oauth_tokens",
+  "peal_api_keys",
+  "peal_scheduled_jobs",
+  "peal_publish_fingerprints",
+  "peal_webhook_deliveries",
+  "peal_webhook_endpoints",
+  "peal_developer_logs",
+  "peal_audit_events",
+  "peal_enterprise_saml",
+  "peal_enterprise_scim",
+  "peal_oauth_apps",
+  "peal_visitor_tokens",
+  "peal_byo_x_apps",
+  "peal_oauth_states",
+  "peal_workspace_billing",
+  "peal_token_health_alerts",
+  "peal_media_assets",
+  "peal_workspace_memberships",
+  "peal_domain_sync_marks",
+  "peal_job_turns",
+  "peal_analytics_opt_outs",
+  "peal_mail_allowances",
+] as const;
+
+export const OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT = WORKSPACE_DATA_TABLES.length;
+
 /**
  * Idempotently creates all Peal operational tables in PostgreSQL 18 on boot.
  */

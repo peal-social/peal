@@ -309,13 +309,18 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               if (path.includes("/social/facebook/")) {
                 const fbScopes = authUrl.searchParams.get("scope") ?? "";
                 expect(fbScopes).toBe(
-                  "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,read_insights",
+                  "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,read_insights",
                 );
                 expect(fbScopes).not.toContain("pages_read_user_engagement");
               }
               if (path.includes("/social/instagram/")) {
                 expect(authUrl.searchParams.get("scope")).toBe(
                   "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list,pages_read_engagement",
+                );
+              }
+              if (path.includes("/ads/meta/")) {
+                expect(authUrl.searchParams.get("scope")).toBe(
+                  "ads_read,ads_management,pages_show_list,pages_read_engagement,pages_manage_ads",
                 );
               }
             }

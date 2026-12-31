@@ -57,6 +57,20 @@ export interface PostPublishFailed {
   readonly workspaceName: string;
 }
 
+interface PostWarning {
+  readonly platform: SocialPlatform;
+  readonly warnings: readonly string[];
+}
+
+export interface PostPublishWarnings {
+  readonly kind: "postPublishWarnings";
+  readonly postPreview: string;
+  readonly postUrl: string;
+  /** One entry for each account where the post went out with warnings. */
+  readonly targets: readonly PostWarning[];
+  readonly workspaceName: string;
+}
+
 export interface ReviewBatchReady {
   readonly batchTitle: string;
   readonly kind: "reviewBatchReady";
@@ -215,6 +229,74 @@ export const postPublishFailed = (email: PostPublishFailed): EmailContent => {
     ],
     heading,
     preview: postPreview || "Open the post to see why.",
+    subject: `${heading}: ${workspaceName}`,
+  };
+};
+
+const listPostWarnings = (
+  targets: readonly PostWarning[]
+): readonly EmailDetail[] => {
+  const groups = new Map<
+    string,
+    {
+      readonly count: number;
+      readonly platform: SocialPlatform;
+      readonly warningText: string;
+    }
+  >();
+
+  for (const target of targets) {
+    for (const rawWarning of target.warnings) {
+      const warningText = plainFailureReason(rawWarning);
+      const key = JSON.stringify([target.platform, warningText]);
+
+      groups.set(key, {
+        count: (groups.get(key)?.count ?? 0) + 1,
+        platform: target.platform,
+        warningText,
+      });
+    }
+  }
+
+  return Array.from(groups.values(), ({ count, platform, warningText }) => ({
+    label: `${SOCIAL_PLATFORM_LABELS[platform]}, ${formatAccountCount(count)}`,
+    value: warningText,
+  }));
+};
+
+export const postPublishWarnings = (
+  email: PostPublishWarnings
+): EmailContent => {
+  const { targets } = email;
+  const [first] = targets;
+  const platforms = new Set(targets.map(({ platform }) => platform));
+
+  const where =
+    first !== undefined && platforms.size === 1
+      ? SOCIAL_PLATFORM_LABELS[first.platform]
+      : formatAccountCount(targets.length);
+
+  const heading = `A post went out with warnings on ${where}`;
+  const postPreview = plainMailText(email.postPreview, 120);
+  const workspaceName = workspaceLabel(email.workspaceName);
+  const warningRows = listPostWarnings(targets);
+  const hidden = warningRows.length - MAX_LISTED_FAILURES;
+
+  return {
+    blocks: [
+      details([
+        ...(postPreview === "" ? [] : [{ label: "Post", value: postPreview }]),
+        { label: "Workspace", value: workspaceName },
+        ...warningRows.slice(0, MAX_LISTED_FAILURES),
+      ]),
+      ...(hidden > 0
+        ? [note(`And ${String(hidden)} more, listed on the post.`)]
+        : []),
+      paragraph("The main post is live. Open it to check what didn't go out."),
+      action({ label: "Open post", url: email.postUrl }),
+    ],
+    heading,
+    preview: postPreview || "The main post is live, with warnings.",
     subject: `${heading}: ${workspaceName}`,
   };
 };

@@ -35,6 +35,7 @@ import {
   renameWorkspaceRpc,
   retryPostRpc,
   reviewPostRpc,
+  resolveAdChangeOutcomeRpc,
   revokeConnectLinkRpc,
   revokeInvitationRpc,
   revokeReviewBatchRpc,
@@ -72,6 +73,7 @@ import {
   fetchOAuthProvidersRemote,
   fetchPublicConnectLinkRemote,
   fetchPublicReviewBatchRemote,
+  fetchReviewBatchDetailRemote,
   fetchThreadsPlacesRemote,
   fetchTikTokCreatorInfoRemote,
   generateBackupCodesRemote,
@@ -119,6 +121,7 @@ import {
 } from "../persistence/AppPersistence.ts";
 import { AppRoute } from "../routes.ts";
 import { PreservedPostParts } from "../state/PreservedPostParts.ts";
+import { ReviewBatchDetail } from "../state/ReviewBatchDetail.ts";
 import { LoadedSettings } from "../state/TargetSettings.ts";
 import type {
   SampleUserSession,
@@ -136,11 +139,13 @@ import {
 import { awaitFailedSections } from "../state/WorkspaceSections.ts";
 import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
 import {
+  copyTextReporting,
   isSafeBrowserRedirect,
   selectBootWorkspace,
   workspaceAddressOfRoute,
 } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
+import { PaidPlan, welcomePathOf } from "./PlanIntent.ts";
 import { deviceTimeZone } from "./ScheduleTime.ts";
 
 /**
@@ -914,16 +919,18 @@ export const SubmitEmailAuthCommand = Command.make(
       name: Schema.String,
       password: Schema.String,
       pendingOAuthQuery: Schema.optional(Schema.String),
+      /** The plan a new account came for. The link in its confirmation mail carries it on. */
+      plan: Schema.optional(PaidPlan),
       termsAcceptedVersion: Schema.optional(Schema.String),
     }),
   },
-  ({ email, mode, name, password, pendingOAuthQuery, termsAcceptedVersion }) =>
+  ({ email, mode, name, password, pendingOAuthQuery, plan, termsAcceptedVersion }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() || undefined;
       const result =
         mode === "signup"
           ? await signUpWithEmailRemote({
-              callbackURL: appUrl("/onboarding/welcome"),
+              callbackURL: appUrl(welcomePathOf(plan ?? null)),
               email,
               name: name || email.split("@")[0] || "Member",
               oauthQuery,
@@ -1724,6 +1731,7 @@ export const ProposeAdChangeCommand = Command.make(
       proposedDailyBudgetCents: Schema.Finite,
       proposedValue: Schema.String,
       rationale: Schema.String,
+      specJson: Schema.optional(Schema.String),
       targetRef: Schema.String,
       workspaceId: Schema.String,
     }),
@@ -1766,6 +1774,18 @@ export const RollbackAdChangeCommand = Command.make(
     }),
   },
   (args) => Effect.promise(() => rollbackAdChangeRpc(args)),
+);
+
+export const ResolveAdChangeOutcomeCommand = Command.make(
+  "ResolveAdChangeOutcome",
+  {
+    args: Schema.Struct({
+      outcome: Schema.Literals(["applied", "notApplied"]),
+      proposalId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  (args) => Effect.promise(() => resolveAdChangeOutcomeRpc(args)),
 );
 
 export const ConfigureAdAccountWritesCommand = Command.make(
@@ -2066,6 +2086,39 @@ export const RevokeConnectLinkCommand = Command.make(
   },
   ({ connectLinkId, workspaceId }) =>
     Effect.promise(() => revokeConnectLinkRpc(workspaceId, connectLinkId)),
+);
+
+/** Reads a review link's answers in full. With `copyLink`, also puts its address in the clipboard. */
+export const LoadReviewBatchDetailCommand = Command.make(
+  "LoadReviewBatchDetail",
+  {
+    args: Schema.Struct({
+      copyLink: Schema.Boolean,
+      reviewBatchId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ copyLink, reviewBatchId, workspaceId }) =>
+    Effect.gen(function* () {
+      const result = yield* Effect.promise(() =>
+        fetchReviewBatchDetailRemote(workspaceId, reviewBatchId),
+      );
+      if (!result.ok) {
+        return { copied: false, detail: ReviewBatchDetail.Failed(), error: result.error };
+      }
+
+      const { decisions, reviewUrl } = result.data;
+      const copied =
+        copyLink && reviewUrl !== null
+          ? yield* Effect.promise(() => copyTextReporting(reviewUrl))
+          : false;
+
+      return {
+        copied,
+        detail: ReviewBatchDetail.Loaded({ decisions, reviewUrl }),
+        error: null,
+      };
+    }),
 );
 
 export const RevokeReviewBatchCommand = Command.make(

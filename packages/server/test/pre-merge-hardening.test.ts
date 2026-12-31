@@ -1355,11 +1355,22 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             workspaceId: wsA,
             xAnalyticsOptIn: false,
           });
+          const ttVideoId = MediaAssetId.make("med_hard_tt_video_1");
+          yield* store.saveMediaAsset({
+            byteSize: 2048,
+            contentType: "video/mp4",
+            createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+            fileName: "clip.mp4",
+            mediaAssetId: ttVideoId,
+            objectKey: `workspaces/${wsA}/media/${ttVideoId}/clip.mp4`,
+            publicUrl: `https://cdn.peal.example/workspaces/${wsA}/media/${ttVideoId}/clip.mp4`,
+            workspaceId: wsA,
+          });
           const ttPostId = PostId.make("post_hard_tt_1");
           yield* peal.CreatePost(
             new CreatePost({
               idempotencyKey: "hard_tt_1",
-              parts: [{ mediaIds: [], text: "TikTok clip" }],
+              parts: [{ mediaIds: [ttVideoId], text: "TikTok clip" }],
               postId: ttPostId,
               targets: [
                 {
@@ -3637,7 +3648,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
               yield* store.saveMediaAsset({
                 byteSize: 16,
-                contentType: "image/png",
+                contentType: "image/jpeg",
                 createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
                 fileName: "hero.png",
                 mediaAssetId: "med_hero_1",
@@ -3822,7 +3833,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               for (const [index, item] of maliciousKeys.entries()) {
                 yield* store.saveMediaAsset({
                   byteSize: 16,
-                  contentType: "image/png",
+                  contentType: "image/jpeg",
                   createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
                   fileName: "check.png",
                   mediaAssetId: item.id,
@@ -3867,7 +3878,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               // Local media asset (/api/media/local/...) MUST keep its own address without S3 presigning
               yield* store.saveMediaAsset({
                 byteSize: 16,
-                contentType: "image/png",
+                contentType: "image/jpeg",
                 createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
                 fileName: "local.png",
                 mediaAssetId: "med_local_fallback_1",
