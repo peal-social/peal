@@ -54,6 +54,8 @@ const ContainerEnvironmentSchema = Schema.fromJsonString(
 
 const DbRttScriptOutputSchema = Schema.fromJsonString(
   Schema.Struct({
+    containerColo: Schema.optional(Schema.NullOr(Schema.String)),
+    containerLoc: Schema.optional(Schema.NullOr(Schema.String)),
     max: Schema.Finite,
     n: Schema.Finite,
     p50: Schema.Finite,
@@ -797,6 +799,12 @@ export class PealCloudPrimaryController {
       }
 
       return jsonResponse({
+        ...(maybeMetrics.value.containerColo !== undefined
+          ? { containerColo: maybeMetrics.value.containerColo }
+          : {}),
+        ...(maybeMetrics.value.containerLoc !== undefined
+          ? { containerLoc: maybeMetrics.value.containerLoc }
+          : {}),
         edgeColo,
         max: maybeMetrics.value.max,
         n: maybeMetrics.value.n,

@@ -1052,6 +1052,7 @@ export const runBackupOnce = (input: {
             "--format=custom",
             "--no-owner",
             "--no-privileges",
+            "--schema=public",
             `--snapshot=${snapshot.snapshotId}`,
             ...EXCLUDED_TABLE_DATA.map((table) => `--exclude-table-data=${table}`),
             "--host",
