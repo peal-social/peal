@@ -42,16 +42,18 @@ const readRows = (databaseUrl: string, tables: readonly string[]) =>
     ].join(" UNION ALL "),
   );
 
+/** Reads in a row that must agree, because a policy can start after a single quiet moment. */
+const QUIET_READS = 3;
+
 /** Waits until the work behind the last request, such as policies, has stopped writing. */
 const settle = (databaseUrl: string, tables: readonly string[]) =>
   Effect.gen(function* () {
     let before = yield* readRows(databaseUrl, tables);
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    let quiet = 0;
+    for (let attempt = 0; attempt < 60 && quiet < QUIET_READS; attempt += 1) {
       yield* Effect.sleep("100 millis");
       const now = yield* readRows(databaseUrl, tables);
-      if (now.toSorted().join("\n") === before.toSorted().join("\n")) {
-        return now;
-      }
+      quiet = now.toSorted().join("\n") === before.toSorted().join("\n") ? quiet + 1 : 0;
       before = now;
     }
 
