@@ -248,7 +248,7 @@ describe("Publishing & Reviews models", () => {
         Story.when(
           new CreatePost({
             idempotencyKey: "idem_1",
-            parts: [{ mediaIds: [mediaId], text: "Peal V2 launch clip" }],
+            parts: [{ mediaIds: [mediaId], text: "Peal launch clip" }],
             postId,
             targets: [
               {
@@ -269,7 +269,7 @@ describe("Publishing & Reviews models", () => {
           postRef,
           new PostCreated({
             idempotencyKey: "idem_1",
-            parts: [{ mediaIds: [mediaId], text: "Peal V2 launch clip" }],
+            parts: [{ mediaIds: [mediaId], text: "Peal launch clip" }],
             postId,
             targets: [
               {

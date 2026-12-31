@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Peal API",
-    "version": "2.0.0",
+    "version": "0.1.0",
     "description": "Open-source social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",
     "license": {
       "identifier": "Apache-2.0",
@@ -3043,7 +3043,7 @@
                       "targetId": "tgt_bsky_01"
                     }
                   ],
-                  "title": "Peal V2 Launch Announcement",
+                  "title": "Peal Launch Announcement",
                   "workspaceId": "ws_northstar"
                 }
               }

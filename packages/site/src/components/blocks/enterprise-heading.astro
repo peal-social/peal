@@ -1,0 +1,48 @@
+---
+import TextLink from "../primitives/text-link.astro";
+import SectionFrame from "./section-frame.astro";
+
+export interface Props {
+  eyebrow: string;
+  id?: string;
+  /** Each entry is one line on wide screens. */
+  lines: readonly string[];
+  link?: { readonly href: string; readonly label: string };
+  text?: string;
+}
+
+const { eyebrow, id, lines, link, text } = Astro.props;
+---
+
+<!-- A band between two lines: the title on the left, one sentence and a link on the right. -->
+<SectionFrame
+  wide
+  id={id}
+  innerClass="grid items-end gap-3 px-6 pt-16 pb-[63px] md:gap-6 lg:grid-cols-2 lg:gap-x-16 lg:px-16"
+>
+  <div class="flex flex-col gap-3">
+    <p class="text-foreground text-[14px] leading-[21px] font-medium">
+      {eyebrow}
+    </p>
+    <h2 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+      {lines.map((line, index) => (
+        <>
+          {index > 0 && " "}
+          <span class="md:max-lg:block xl:block">{line}</span>
+        </>
+      ))}
+    </h2>
+  </div>
+  {text !== undefined && (
+    <div class="flex max-w-[512px] flex-col gap-3 md:gap-6 lg:ml-8">
+      <p class="text-muted-foreground text-[14px] leading-[21px] font-medium text-pretty">
+        {text}
+      </p>
+      {link !== undefined && (
+        <TextLink href={link.href} class="text-peal-blue-accent">
+          {link.label}
+        </TextLink>
+      )}
+    </div>
+  )}
+</SectionFrame>

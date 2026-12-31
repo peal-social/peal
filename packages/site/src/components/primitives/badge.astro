@@ -5,29 +5,24 @@ import type { HTMLAttributes } from "astro/types";
 type BadgeTone =
   | "neutral"
   | "outline"
-  | "glass"
   | "blue"
   | "lavender"
   | "yellow"
   | "green"
   | "red";
 
-type BadgeSize = "chip" | "sm" | "md" | "eyebrow";
-
 export interface Props extends Omit<HTMLAttributes<"span">, "class"> {
   class?: string;
   dot?: boolean;
   mono?: boolean;
-  size?: BadgeSize;
   tone?: BadgeTone;
 }
 
 const toneClasses: Readonly<Record<BadgeTone, string>> = {
   blue: "peal-pill-blue",
-  glass: "border-transparent bg-surface-glass text-foreground",
   green: "peal-pill-green",
   lavender: "peal-pill-lavender",
-  neutral: "border-border bg-surface-subtle text-muted-foreground",
+  neutral: "border-rail bg-surface-pill text-muted-foreground",
   outline: "border-border bg-transparent text-foreground",
   red: "peal-pill-red",
   yellow: "peal-pill-yellow",
@@ -35,7 +30,6 @@ const toneClasses: Readonly<Record<BadgeTone, string>> = {
 
 const dotClasses: Readonly<Record<BadgeTone, string>> = {
   blue: "peal-dot-blue",
-  glass: "peal-dot-neutral",
   green: "peal-dot-green",
   lavender: "peal-dot-lavender",
   neutral: "peal-dot-neutral",
@@ -44,19 +38,10 @@ const dotClasses: Readonly<Record<BadgeTone, string>> = {
   yellow: "peal-dot-yellow",
 };
 
-const sizeClasses: Readonly<Record<BadgeSize, string>> = {
-  chip: "h-[21px] gap-1 px-1.5 text-[13px] leading-none font-medium tracking-[-0.02em]",
-  eyebrow:
-    "h-[30px] gap-2.5 px-3 text-[14.08px] leading-[1.4] font-normal tracking-[-0.02em]",
-  md: "h-6 gap-2 px-3 text-xs leading-none font-medium",
-  sm: "h-6 gap-1.5 px-2 text-xs leading-none font-medium",
-};
-
 const {
   class: className,
   dot = false,
   mono = false,
-  size = "sm",
   tone = "neutral",
   ...rest
 } = Astro.props;
@@ -64,10 +49,9 @@ const {
 
 <span
   class={cn(
-    "inline-flex items-center rounded-full border whitespace-nowrap tabular-nums",
+    "inline-flex items-center gap-1.5 rounded-[6px] border px-1 text-[12px] leading-[18px] font-medium whitespace-nowrap tabular-nums",
     toneClasses[tone],
-    sizeClasses[size],
-    mono && "font-mono tracking-normal",
+    mono && "font-mono",
     className
   )}
   {...rest}

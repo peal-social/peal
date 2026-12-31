@@ -26,7 +26,7 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 
-/** Canonical 9 Peal V2 server funnel events. */
+/** Canonical 9 Peal server funnel events. */
 export const FunnelEventName = Schema.Literals([
   "user_signed_up",
   "connection_connected",

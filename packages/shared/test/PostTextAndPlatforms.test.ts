@@ -35,7 +35,7 @@ describe("8 social platforms", () => {
   });
 
   it("counts hashtags, mentions, graphemes, emojiBytes, and forbids < > on YouTube", () => {
-    expect(countHashtags("Launching #PealV2 #SocialMedia #123")).toBe(2);
+    expect(countHashtags("Launching #Peal #SocialMedia #123")).toBe(2);
     expect(countMentions("Shoutout @peal_social and user@example.com")).toBe(1);
     expect(measureText("👩🏽‍💻", "graphemes")).toBe(1);
     expect(measureText("🚀", "emojiBytes")).toBe(4);

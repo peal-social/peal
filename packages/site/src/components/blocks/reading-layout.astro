@@ -1,0 +1,76 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import SectionFrame from "./section-frame.astro";
+
+interface OutlineItem {
+  id: string;
+  label: string;
+}
+
+export interface Props {
+  /** Classes for the link, such as the width it shows from. */
+  backClass?: string;
+  backHref: string;
+  backLabel: string;
+  borderBottom?: boolean;
+  innerClass?: string;
+  outline?: readonly OutlineItem[];
+}
+
+const {
+  backClass,
+  backHref,
+  backLabel,
+  borderBottom = false,
+  innerClass,
+  outline = [],
+} = Astro.props;
+---
+
+<!-- One 720px column of text, with a way back on its left and the headings on its right. -->
+<SectionFrame
+  wide
+  borderBottom={borderBottom}
+  innerClass={cn(
+    "flex flex-col items-center gap-6 px-6 py-16 md:px-16 xl:grid xl:grid-cols-[152px_720px_152px] xl:items-start xl:justify-between xl:gap-0",
+    innerClass
+  )}
+>
+  <a
+    href={backHref}
+    class={cn(
+      "tap text-muted-foreground hover:text-foreground flex w-full max-w-[720px] items-center gap-1 rounded-xs text-[14px] leading-[20px] font-medium transition-colors duration-150 xl:w-fit",
+      backClass
+    )}
+  >
+    <Icon name="arrowLeft" size={15} />
+    {backLabel}
+  </a>
+  <div class="w-full max-w-[720px] min-w-0">
+    <slot />
+  </div>
+  {outline.length > 1 && (
+    <nav
+      aria-label="On this page"
+      class="sticky top-[89px] hidden max-h-[calc(100vh-121px)] overflow-y-auto xl:block"
+    >
+      <p class="text-foreground pb-3 text-[14px] leading-[20px] font-medium">
+        On this page
+      </p>
+      <ul class="flex flex-col gap-3">
+        {outline.map((item) => (
+          <li>
+            <a
+              href={`#${item.id}`}
+              class="text-muted-foreground hover:text-foreground block rounded-xs text-[12px] leading-[20px] font-medium transition-colors duration-150"
+            >
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )}
+</SectionFrame>

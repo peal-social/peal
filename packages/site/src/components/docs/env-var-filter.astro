@@ -8,20 +8,17 @@ export interface Props {
   placeholder?: string;
 }
 
-const {
-  class: className,
-  placeholder = "Filter variables",
-} = Astro.props;
+const { class: className, placeholder = "Filter variables" } = Astro.props;
 ---
 
 <peal-env-filter class={cn("peal-env-filter block", className)}>
-  <div class="border-border bg-surface-subtle mb-6 border p-4">
+  <div class="mb-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div class="relative min-w-0 flex-1">
         <Icon
           name="search"
-          size={16}
-          class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+          size={15}
+          class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
         />
         <input
           id="peal-env-filter-input"
@@ -33,10 +30,7 @@ const {
           aria-label="Filter environment variables"
           autocomplete="off"
           spellcheck="false"
-          class={cn(
-            "border-border bg-background text-foreground placeholder:text-muted-foreground h-9 w-full rounded-full border py-1.5 pr-9 pl-9 text-sm transition-colors duration-150",
-            "focus-visible:border-[#415eee] focus-visible:ring-2 focus-visible:ring-[#415eee]/30 focus-visible:outline-none dark:focus-visible:border-[#6c83f3] dark:focus-visible:ring-[#6c83f3]/30"
-          )}
+          class="border-border bg-card text-foreground placeholder:text-faint h-8 w-full rounded-[6px] border pr-9 pl-8 text-[13px] leading-[20px]"
         />
         <button
           type="button"
@@ -44,12 +38,9 @@ const {
           data-env-filter-clear
           aria-label="Clear variable filter"
           hidden
-          class={cn(
-            "text-muted-foreground hover:bg-surface-pill hover:text-foreground absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-colors duration-150",
-            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
-          )}
+          class="tap text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] transition-colors duration-150"
         >
-          <Icon name="x" size={14} />
+          <Icon name="x" size={15} />
         </button>
       </div>
 
@@ -59,20 +50,16 @@ const {
           data-slot="button"
           data-env-filter-required
           aria-pressed="false"
-          class={cn(
-            "border-border bg-background text-muted-foreground hover:border-border-node hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-medium whitespace-nowrap transition-colors duration-150 select-none",
-            "aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background",
-            "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
-          )}
+          class="tap bg-card text-foreground shadow-button hover:bg-surface-pill aria-pressed:bg-primary aria-pressed:text-primary-foreground inline-flex h-7 h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 select-none"
         >
-          <Icon name="filter" size={14} />
+          <Icon name="filter" size={15} />
           <span>Required only</span>
         </button>
 
         <span
           data-env-filter-count
           aria-live="polite"
-          class="text-muted-foreground font-mono text-xs whitespace-nowrap tabular-nums"
+          class="text-muted-foreground text-[13px] leading-[20px] whitespace-nowrap tabular-nums"
         ></span>
       </div>
     </div>
@@ -85,16 +72,13 @@ const {
   <div
     data-env-filter-empty
     hidden
-    class="border-border bg-surface-subtle my-6 flex flex-col items-center justify-center gap-3 border px-6 py-10 text-center"
+    class="border-border bg-surface-subtle my-6 flex flex-col items-center justify-center gap-3 rounded-[8px] border px-6 py-10 text-center"
   >
-    <span class="border-border bg-background text-muted-foreground inline-flex size-9 items-center justify-center rounded-md border">
-      <Icon name="search" size={16} />
-    </span>
-    <div class="space-y-1">
-      <p class="peal-env-empty-title text-foreground text-sm font-medium">
+    <div>
+      <p class="text-foreground mb-0 font-medium">
         No matching environment variables
       </p>
-      <p class="peal-env-empty-desc text-muted-foreground text-xs">
+      <p class="text-muted-foreground mb-0 text-[13px] leading-[20px]">
         Try a different keyword or turn off the required-only filter.
       </p>
     </div>
@@ -102,12 +86,9 @@ const {
       type="button"
       data-slot="button"
       data-env-filter-reset
-      class={cn(
-        "border-border bg-background text-foreground hover:bg-surface-pill inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-medium transition-colors duration-150",
-        "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
-      )}
+      class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150"
     >
-      <Icon name="refreshCw" size={14} />
+      <Icon name="refreshCw" size={15} />
       <span>Reset filters</span>
     </button>
   </div>
@@ -440,13 +421,7 @@ const {
 </script>
 
 <style>
-  .peal-env-filter p.peal-env-empty-title,
-  .peal-env-filter p.peal-env-empty-desc {
-    margin: 0;
-  }
-
   .peal-env-filter input[type="search"]::-webkit-search-cancel-button {
-    -webkit-appearance: none;
     appearance: none;
   }
 </style>

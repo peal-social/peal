@@ -39,7 +39,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
 ];
 
 /**
- * Idempotently creates all Peal V2 operational tables in PostgreSQL 18 on boot.
+ * Idempotently creates all Peal operational tables in PostgreSQL 18 on boot.
  */
 export const ensureOperationalTables = (
   sql: SqlClient,

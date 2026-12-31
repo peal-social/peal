@@ -14,54 +14,28 @@ const { ariaLabel, class: className, items } = Astro.props;
 
 <nav
   aria-label={ariaLabel}
-  class={cn("peal-pill-nav max-w-full overflow-x-auto", className)}
+  class={cn("max-w-full [scrollbar-width:none] overflow-x-auto", className)}
 >
-  <ul
-    data-slot="tabs-list"
-    class="inline-flex min-w-max items-center sm:gap-1"
-  >
+  <ul data-slot="tabs-list" class="flex min-w-max items-center gap-6">
     {items.map((item) => (
-      <li class="m-0 list-none">
+      <li>
         <a
           href={item.href}
           data-slot="tab"
           aria-current={item.active ? "page" : undefined}
           class={cn(
-            "peal-pill-nav-link inline-flex h-[34px] items-center gap-2 rounded-full px-[9px] text-[13px] sm:px-3.5 sm:text-[14.08px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-            "focus-visible:ring-offset-background focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
+            "inline-flex h-10 items-center gap-1.5 rounded-xs text-[13px] leading-[20px] font-medium whitespace-nowrap -outline-offset-2 transition-colors duration-150",
             item.active
-              ? "bg-surface-pill text-foreground"
+              ? "text-foreground"
               : "text-muted-foreground hover:text-foreground"
           )}
         >
           <span>{item.label}</span>
           {item.count !== undefined && (
-            <span class="text-muted-foreground font-mono text-xs tracking-[-0.02em] tabular-nums">
-              {item.count}
-            </span>
+            <span class="text-faint tabular-nums">{item.count}</span>
           )}
         </a>
       </li>
     ))}
   </ul>
 </nav>
-
-<style>
-  nav.peal-pill-nav ul {
-    margin: 0;
-    padding-left: 0.25rem;
-    list-style: none;
-  }
-
-  nav.peal-pill-nav li {
-    margin: 0;
-  }
-
-  a.peal-pill-nav-link {
-    text-decoration: none;
-  }
-
-  a.peal-pill-nav-link:hover {
-    opacity: 1;
-  }
-</style>

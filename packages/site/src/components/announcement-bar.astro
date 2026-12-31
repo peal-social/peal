@@ -1,0 +1,71 @@
+---
+import Icon from "./primitives/icon.astro";
+
+export interface Props {
+  href: string;
+  label: string;
+}
+
+const { href, label } = Astro.props;
+---
+
+<div
+  role="region"
+  aria-label="Announcement"
+  data-announcement
+  class="announcement text-[#18181b] h-12 overflow-hidden transition-[height] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] data-[dismissed]:h-0 motion-reduce:transition-none"
+>
+  <div class="max-w-rail relative mx-auto flex h-12 items-center px-5 py-2.5 md:justify-center lg:px-16">
+    <div class="flex min-w-0 items-center gap-2 pr-9 lg:pr-0">
+      <Icon name="sparkles" size={16} />
+      <a
+        href={href}
+        class="truncate text-[13px] leading-[20px] font-medium focus-visible:-outline-offset-2 focus-visible:outline-[#18181b]"
+      >
+        {label}
+      </a>
+    </div>
+    <button
+      type="button"
+      data-announcement-dismiss
+      aria-label="Dismiss announcement"
+      class="tap absolute top-2.5 right-4 flex size-7 cursor-pointer items-center justify-center rounded-[6px] focus-visible:-outline-offset-2 focus-visible:outline-[#18181b] lg:right-16"
+    >
+      <Icon name="x" size={15} strokeWidth={2} />
+    </button>
+  </div>
+</div>
+
+<style>
+  .announcement {
+    background: linear-gradient(
+      100deg,
+      #fff8e0 0%,
+      #ffe07a 20%,
+      #fff0cf 38%,
+      #fbe9f3 50%,
+      #d3c6ff 68%,
+      #97a7fa 88%,
+      #7f93f7 100%
+    );
+  }
+</style>
+
+<script>
+  const bar = document.querySelector<HTMLElement>("[data-announcement]");
+  const dismiss = bar?.querySelector("[data-announcement-dismiss]");
+
+  // The choice lasts for this page view. Nothing is stored in the browser.
+  dismiss?.addEventListener("click", () => {
+    if (bar === null) {
+      return;
+    }
+
+    bar.dataset["dismissed"] = "";
+    bar.inert = true;
+    document.documentElement.dataset["announcement"] = "dismissed";
+    document
+      .querySelector<HTMLElement>("[data-site-home]")
+      ?.focus({ preventScroll: true });
+  });
+</script>

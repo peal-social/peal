@@ -5,7 +5,7 @@ export const PublishViewMode = Schema.Literals(["list", "calendar", "queue"]);
 export type PublishViewMode = typeof PublishViewMode.Type;
 
 /**
- * Typed Effect UI route union for Peal V2:
+ * Typed Effect UI route union for Peal:
  * workspace-scoped control plane (`/:workspace/*`), explicit `/demo` sandbox,
  * standalone account settings (`/account/settings/*`), onboarding (`/onboarding/welcome`),
  * team invites (`/invite/:slug`), auth/OAuth 2.1 consent, zero-login links, and the choice between

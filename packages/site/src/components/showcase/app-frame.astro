@@ -1,81 +1,97 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
+import { cn } from "@peal/ui/tokens";
 
-import PealMark from "../peal-mark.astro";
-import Avatar from "../primitives/avatar.astro";
 import Icon from "../primitives/icon.astro";
 
-type AppPage = "Ads" | "Analytics" | "Publish";
+type AppPage =
+  | "Ads"
+  | "Analytics"
+  | "Media"
+  | "Overview"
+  | "Publish"
+  | "Settings";
 
 export interface Props {
+  /** How many ad changes wait for an owner. */
+  adsCount?: number;
+  class?: string;
   page: AppPage;
+  /** The heading of the screen, when it isn't the page's name. */
+  title?: string;
 }
 
-const { page } = Astro.props;
+const { adsCount, class: className, page, title = page } = Astro.props;
 
-const linkGroups: readonly {
-  readonly heading?: string;
-  readonly links: readonly {
-    readonly icon: PealIconName;
-    readonly label: string;
-  }[];
+const links: readonly {
+  readonly icon: PealIconName;
+  readonly label: AppPage;
 }[] = [
-  {
-    links: [
-      { icon: "layoutGrid", label: "Overview" },
-      { icon: "calendar", label: "Publish" },
-      { icon: "image", label: "Media" },
-    ],
-  },
-  {
-    heading: "Insights",
-    links: [
-      { icon: "barChart3", label: "Analytics" },
-      { icon: "megaphone", label: "Ads" },
-    ],
-  },
+  { icon: "layoutGrid", label: "Overview" },
+  { icon: "calendar", label: "Publish" },
+  { icon: "image", label: "Media" },
+  { icon: "barChart3", label: "Analytics" },
+  { icon: "trendingUp", label: "Ads" },
+  { icon: "settings", label: "Settings" },
 ];
-
-const linkClass = (label: string): string =>
-  label === page
-    ? "bg-surface-pill text-foreground"
-    : "text-muted-foreground";
 ---
 
-<div class="bg-surface-subtle text-foreground grid text-left lg:grid-cols-[186px_1fr]">
-  <div class="hidden flex-col px-3 pt-4 pb-4 text-[13px] tracking-[-0.01em] lg:flex">
-    <div class="flex items-center gap-1.5 px-2 text-[14px] font-medium">
-      <PealMark idPrefix={`frame-${page}`} size={17} decorative /> Peal
-    </div>
-    {linkGroups.map(({ heading, links }) => (
-      <>
-        {heading !== undefined && (
-          <p class="text-muted-foreground mt-5 px-2 text-[11.5px]">{heading}</p>
-        )}
-        <div class:list={["space-y-0.5", heading === undefined ? "mt-5" : "mt-1.5"]}>
-          {links.map((link) => (
-            <div class={`flex h-8 items-center gap-2.5 rounded-[7px] px-2 font-medium ${linkClass(link.label)}`}>
-              <Icon name={link.icon} size={15} /> {link.label}
-            </div>
-          ))}
-        </div>
-      </>
-    ))}
-    <div class="mt-auto flex items-center gap-2.5 px-2">
-      <Avatar person="june" size={26} />
-      <span class="leading-tight">
-        <span class="block font-medium">June Park</span>
-        <span class="text-muted-foreground block text-[11.5px]">Northstar Coffee</span>
+<!-- The light Peal app window. It fills its parent, so the parent sets the size and crops it. -->
+<div
+  class={cn(
+    "text-foreground flex size-full min-w-0 overflow-hidden rounded-t-[8px] bg-[#f3f4f6] text-left font-sans text-[11px] leading-[16px]",
+    className
+  )}
+>
+  <div class="flex w-[152px] shrink-0 flex-col px-2 pt-3 pb-2.5">
+    <div class="flex h-5 items-center px-1.5">
+      <img src="/favicon.svg" alt="" width="16" height="16" class="size-4" />
+      <span class="text-foreground ml-auto flex items-center gap-3">
+        <Icon name="bell" size={12} strokeWidth={1.75} />
+        <Icon name="search" size={12} strokeWidth={1.75} />
       </span>
     </div>
+    <div class="mt-3 space-y-0.5">
+      {links.map(({ icon, label }) => (
+        <div
+          class:list={[
+            "flex h-6 items-center gap-2.5 rounded-[6px] border px-1.5 font-medium",
+            label === page
+              ? "border-[#e5e7eb] bg-white text-foreground shadow-[0_1px_1px_rgb(0_0_0/0.04)]"
+              : "border-transparent text-[#646c7c]",
+          ]}
+        >
+          <Icon name={icon} size={11} strokeWidth={1.75} />
+          {label}
+          {label === "Ads" && adsCount !== undefined && (
+            <span class="ml-auto text-[10px] font-normal text-[#646c7c]">{adsCount}</span>
+          )}
+        </div>
+      ))}
+    </div>
+    <div class="mt-auto space-y-1 px-1.5 pb-2 text-[#646c7c]">
+      {["Documentation", "Source (AGPL-3.0)"].map((label) => (
+        <div class="flex items-center gap-2.5 whitespace-nowrap">
+          <Icon name="arrowUpRight" size={10} strokeWidth={1.75} />
+          {label}
+        </div>
+      ))}
+    </div>
+    <div class="flex items-center gap-1.5 border-t border-[#e5e7eb] px-1.5 pt-2.5 font-medium whitespace-nowrap">
+      <span class="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[#415eee] text-[8px] leading-none text-white">NC</span>
+      Northstar Coffee
+      <Icon name="chevronDown" size={10} strokeWidth={2} class="ml-auto" />
+    </div>
   </div>
-  <div class="border-border bg-background m-2 min-h-[396px] min-w-0 rounded-[10px] border lg:ml-0">
-    <div class="flex h-[60px] items-center justify-between px-4 sm:px-6">
-      <p class="text-[18px] font-medium tracking-[-0.03em]">{page}</p>
-      <div class="flex items-center gap-2 text-[12.5px] font-medium">
+  <div class="flex min-w-0 flex-1 flex-col my-1.5 mr-1.5 overflow-hidden rounded-[10px] border border-[#e5e7eb] bg-white">
+    <div class="flex h-[52px] shrink-0 items-center justify-between gap-4 px-5 pt-2">
+      <p class="text-[16px] leading-[22px] font-medium whitespace-nowrap">{title}</p>
+      <div class="flex shrink-0 items-center gap-1.5 font-medium whitespace-nowrap">
         <slot name="actions" />
       </div>
     </div>
-    <slot />
+    <div class="min-h-0 flex-1">
+      <slot />
+    </div>
   </div>
 </div>

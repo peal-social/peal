@@ -1,0 +1,56 @@
+---
+import type { BlogPostSummary } from "../../lib/site-content.ts";
+import PostCover from "../blog/post-cover.astro";
+import NavLink from "./nav-link.astro";
+import type { NavColumn } from "./navigation.ts";
+
+export interface Props {
+  activeHref: string | null;
+  columns: readonly NavColumn[];
+  /** Shown in the last column. */
+  post?: BlogPostSummary | undefined;
+}
+
+const { activeHref, columns, post } = Astro.props;
+---
+
+<div
+  data-nav-content
+  class="max-w-rail mx-auto grid grid-cols-4 gap-8 px-[52px] py-8"
+>
+  {columns.map((column) => (
+    <div>
+      <div class="mb-8 text-[14px] leading-[20px]">
+        <p class="text-foreground font-medium">{column.heading}</p>
+        <p class="text-muted-foreground mt-1">{column.description}</p>
+      </div>
+      <ul class="flex flex-col gap-1">
+        {column.items.map((item) => (
+          <li class="flex">
+            <NavLink
+              item={item}
+              activeHref={activeHref}
+              class="text-foreground hover:text-faint hover:bg-foreground/[0.024] -mx-2 rounded-[8px] px-2 py-0.5 text-[13px] leading-[19.5px] transition-colors duration-150"
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
+  {post !== undefined && (
+    <a
+      href={`/blog/${post.slug}`}
+      class="hover:bg-foreground/[0.063] flex flex-col gap-3 self-start rounded-[8px] px-3 py-2 transition-colors duration-150"
+    >
+      <PostCover
+        title={post.title}
+        class="[--faint-foreground:#71717a] [--foreground:#18181b] [--muted-foreground:#52525b]"
+        {...(post.visual === undefined ? {} : { motif: post.visual })}
+      />
+      <div class="text-[13px] leading-[19.5px] font-medium">
+        <p class="text-foreground">Blog</p>
+        <p class="text-muted-foreground truncate">{post.title}</p>
+      </div>
+    </a>
+  )}
+</div>

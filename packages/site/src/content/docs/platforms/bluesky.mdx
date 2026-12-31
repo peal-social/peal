@@ -1,7 +1,7 @@
 ---
 title: Bluesky
 seoTitle: "Bluesky threads, app passwords, and media limits"
-description: Publish text, images, video, and threads to Bluesky, with alt text and link cards.
+description: Publish text, images, and threads to Bluesky, with alt text and clickable links.
 sources:
   - packages/server/src/adapters/social/BlueskyAdapter.ts
   - packages/server/src/http/oauth/blueskyIdentity.ts
@@ -14,7 +14,7 @@ Connect your Bluesky account with your handle and a dedicated [app password](htt
 
 {/* generated:limits:bluesky */}
 
-|                 | Limit                              |
+| Rule            | Limit                              |
 | --------------- | ---------------------------------- |
 | Text            | 300 characters                     |
 | Files per post  | 4, or 1 video                      |
@@ -30,11 +30,11 @@ Bluesky's image limit is low. If a photo is over 2 MB, export it as a smaller JP
 
 ## Threads
 
-Add a self-reply in the composer, or send several `parts` through the API. Images and video go on the first post; the rest is text.
+Add a self-reply in the composer, or send several `parts` through the API. Images go on the first post; the rest is text.
 
 ## Links and hashtags
 
-Links and hashtags become clickable automatically. You don't need to add any markup.
+Links and hashtags become clickable automatically. You don't need to add any markup. Peal doesn't add a preview card for a link.
 
 ## Options
 
@@ -52,7 +52,7 @@ Links and hashtags become clickable automatically. You don't need to add any mar
 
 ## Good to know
 
-- Bluesky doesn't report views, so that number stays blank in [Analytics](/docs/guides/analytics).
+- Bluesky doesn't report views, so [Analytics](/docs/guides/analytics) shows `0` for that number.
 - If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password). It has to be the server that hosts the account: Peal checks this, and the handle, in the account's public Bluesky records before it connects.
 
 ## If the server is slow

@@ -1,0 +1,35 @@
+---
+import { cn } from "@peal/ui/tokens";
+import type { HTMLAttributes } from "astro/types";
+
+export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
+  class?: string;
+  external?: boolean;
+  href: string;
+}
+
+const { class: className, external = false, href, ...rest } = Astro.props;
+---
+
+<a
+  href={href}
+  target={external ? "_blank" : undefined}
+  rel={external ? "noopener noreferrer" : undefined}
+  class={cn(
+    "tap group/link text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 rounded-xs text-[16px] leading-[20px] font-medium transition-colors duration-150",
+    className
+  )}
+  {...rest}
+>
+  <slot />
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 15 15"
+    width="15"
+    height="15"
+    fill="currentColor"
+    class="shrink-0 transition-transform duration-150 group-hover/link:translate-x-0.5"
+  >
+    <path d="M6 4.6v5.8a.5.5 0 0 0 .8.4l3.5-2.9a.5.5 0 0 0 0-.8L6.8 4.2a.5.5 0 0 0-.8.4Z"></path>
+  </svg>
+</a>

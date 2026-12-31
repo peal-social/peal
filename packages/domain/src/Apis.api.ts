@@ -9,7 +9,7 @@ import { Peal } from "./Peal.model.ts";
 import { PublicRestGroup } from "./PublicRest.api.ts";
 
 /**
- * Unified Peal V2 Domain Api — single source of truth for:
+ * Unified Peal Domain Api — single source of truth for:
  * - HTTP JSON + OpenAPI 3.1 + SSE live reads (`@alchemy.run/domain/Http`)
  * - Terminal CLI (`@alchemy.run/domain/Cli`)
  * - Remote MCP server (`@alchemy.run/domain/Ai`)
@@ -206,7 +206,7 @@ export const PealPublicHttpApi = /*#__PURE__*/ HttpApi.make("PealApi")
   .add(PealHttp.group.prefix("/v1"))
   .add(PublicRestGroup)
   .annotate(OpenApi.Title, "Peal API")
-  .annotate(OpenApi.Version, "2.0.0")
+  .annotate(OpenApi.Version, "0.1.0")
   .annotate(
     OpenApi.Description,
     "Open-source social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",

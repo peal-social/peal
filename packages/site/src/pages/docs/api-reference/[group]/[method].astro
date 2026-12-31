@@ -95,12 +95,12 @@ const { endpoint } = Astro.props;
 const httpMethod = endpoint.method === "SSE" ? "GET" : endpoint.method;
 const metaDescription = buildEndpointMetaDescription(endpoint);
 
-const candidateSeoTitle = `${endpoint.summary} — ${endpoint.groupLabel} API`;
+const candidateSeoTitle = `${endpoint.summary}: ${endpoint.groupLabel} API`;
 
 const seoTitle =
   candidateSeoTitle.length <= 53
     ? candidateSeoTitle
-    : `${endpoint.summary} — API`;
+    : `${endpoint.summary}: API`;
 
 const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
 const canonicalUrl = canonicalPageUrl(endpoint.href, origin);
@@ -146,11 +146,11 @@ const headings = [
   <div class="peal-endpoint-page @container">
     <div class="grid grid-cols-1 gap-8 @[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @[52rem]:items-start">
       <div class="min-w-0">
-        <div class="not-prose border-border bg-surface-subtle mb-5 flex items-center gap-3 border px-3 py-2">
-          <span class="text-foreground font-mono text-xs font-medium">
+        <div class="not-prose border-border bg-surface-subtle mb-4 flex items-center gap-3 rounded-[8px] border py-1.5 pr-1.5 pl-3">
+          <span class="text-foreground font-mono text-[12px] leading-[18px] font-medium">
             {httpMethod}
           </span>
-          <span class="text-foreground min-w-0 flex-1 font-mono text-xs wrap-anywhere">
+          <span class="text-foreground min-w-0 flex-1 font-mono text-[12px] leading-[18px] wrap-anywhere">
             {endpoint.path}
           </span>
           <CopyButton
@@ -180,8 +180,8 @@ const headings = [
           <Callout tone="warning" title="Needs a person">
             <p>
               This only works in a signed-in browser session, by{" "}
-              {endpoint.access.who}. API keys and agents get a <code>403</code>. Do it in
-              the Peal app instead.
+              {endpoint.access.who}. API keys and agents get a <code>403</code>.
+              Do it in the Peal app instead.
             </p>
           </Callout>
         )}
@@ -228,7 +228,7 @@ const headings = [
         </p>
       </div>
 
-      <div class="peal-endpoint-samples not-prose min-w-0 space-y-4 @[52rem]:sticky @[52rem]:top-24">
+      <div class="peal-endpoint-samples not-prose flex min-w-0 flex-col gap-3 @[52rem]:sticky @[52rem]:top-[calc(var(--docs-top)+16px)]">
         {endpoint.requestTabs.length > 0 && (
           <CodeTabs
             tabs={endpoint.requestTabs}
@@ -253,23 +253,21 @@ const headings = [
   @media (min-height: 36rem) {
     @container (min-width: 52rem) {
       .peal-endpoint-samples {
-        display: flex;
-        max-height: calc(100dvh - 7.5rem);
-        flex-direction: column;
+        max-height: calc(100dvh - var(--docs-top) - 32px);
       }
 
-      .peal-endpoint-samples > :global(:is(peal-code-tabs, peal-code-block)) {
+      .peal-endpoint-samples > :global(.peal-code-frame) {
         display: flex;
         min-height: 0;
         flex-direction: column;
       }
 
-      .peal-endpoint-samples > :global(peal-code-tabs ~ peal-code-block) {
+      .peal-endpoint-samples > :global(peal-code-tabs ~ .peal-code-block) {
         max-height: 50dvh;
         flex-shrink: 0;
       }
 
-      .peal-endpoint-samples > :global(:is(peal-code-tabs, peal-code-block) > :first-child) {
+      .peal-endpoint-samples > :global(.peal-code-frame > :first-child) {
         flex-shrink: 0;
       }
 

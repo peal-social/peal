@@ -923,7 +923,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 );
 
 /**
- * Unified Peal V2 HTTP router layer derived straight from `@alchemy.run/domain`:
+ * Unified Peal HTTP router layer derived straight from `@alchemy.run/domain`:
  * - Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection, RFC 9728 MCP 401 gate, API logs
  * - `GET /healthz` (fast zero-DB liveness probe with `x-posthog-session-id` span correlation)
  * - `GET /readyz` (live PostgreSQL & operational/auth/domain schema readiness probe)
@@ -979,7 +979,7 @@ const ResendWebhookRoute = HttpRouter.use(
 );
 
 /**
- * Complete production Peal V2 HTTP router combining domain API/MCP/RPC routes
+ * Complete production Peal HTTP router combining domain API/MCP/RPC routes
  * with Better Auth Enterprise (`/api/auth/*`, SAML/SCIM/OAuth 2.1 discovery),
  * Day-1 Social & Ads OAuth onboarding (`/api/oauth/*`), Stripe Checkout/Portal (`/api/billing/*`),
  * Durable Public Visitor routes (`/api/public/review/:token`, `/api/public/connect/:token`),

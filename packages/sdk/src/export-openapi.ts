@@ -40,7 +40,7 @@ const adReceiptExample: Schema.Json = {
 
 /**
  * Clean resource namespace, summary, and docstring metadata
- * for every Peal V2 endpoint (`client.posts.create()`, `client.connections.get()`,
+ * for every Peal endpoint (`client.posts.create()`, `client.connections.get()`,
  * `client.ads.proposeChange()`, `client.posts.watch()`, etc.).
  */
 const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
@@ -419,7 +419,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
               targetId: "tgt_bsky_01",
             },
           ],
-          title: "Peal V2 Launch Announcement",
+          title: "Peal Launch Announcement",
           workspaceId: "ws_northstar",
         },
       },

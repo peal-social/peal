@@ -140,9 +140,11 @@ describe("@peal/site legal operator identity", () => {
 
     for (const doc of docs) {
       const html = readFileSync(path.join(siteRoot, doc.relPath), "utf-8");
-      const text = normalizeHtmlText(html);
-      const startIndex = text.lastIndexOf(doc.startHeading);
-      const endIndex = text.lastIndexOf(doc.endHeading);
+      // The section list beside the document repeats every heading, so only the prose counts.
+      const prose = html.slice(html.indexOf("editorial-prose"));
+      const text = normalizeHtmlText(prose);
+      const startIndex = text.indexOf(doc.startHeading);
+      const endIndex = text.indexOf(doc.endHeading);
 
       expect(startIndex, doc.relPath).toBeGreaterThan(-1);
       expect(endIndex, doc.relPath).toBeGreaterThan(startIndex);

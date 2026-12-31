@@ -10,14 +10,14 @@
 <style>
   .peal-step-list {
     counter-reset: peal-step;
-    margin: 1.5rem 0;
+    margin: 24px 0;
     border-left: 1px solid var(--border);
-    padding-left: 1.75rem;
+    padding-left: 28px;
   }
 
   .peal-step-list > :global(h3) {
     counter-increment: peal-step;
-    margin-top: 2rem;
+    margin-top: 32px;
   }
 
   .peal-step-list > :global(h3:first-child) {
@@ -28,19 +28,18 @@
     content: counter(peal-step);
     position: absolute;
     top: 0;
-    left: calc(-1.75rem - 0.8125rem);
+    left: -40.5px;
     display: inline-flex;
-    width: 1.625rem;
-    height: 1.625rem;
+    width: 24px;
+    height: 24px;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--border);
-    border-radius: 0.25rem;
-    background-color: var(--monitor-surface-subtle);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    line-height: 1;
-    color: var(--foreground);
+    border-radius: 6px;
+    background-color: var(--card);
+    box-shadow: var(--lift-card);
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--muted-foreground);
   }
 
   .peal-step-list > :global(:last-child) {

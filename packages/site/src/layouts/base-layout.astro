@@ -21,6 +21,7 @@ import {
   canonicalPageUrl,
   serializeJsonLd,
 } from "../lib/json-ld.ts";
+import { hasReleases } from "../lib/releases.ts";
 import { SITE_ORIGIN } from "../lib/site-content.ts";
 
 import "../styles/site.css";
@@ -46,6 +47,14 @@ export interface Props {
   ogType?: "website" | "article" | undefined;
   pageStatus?: "404" | undefined;
   pageType?: WebPageType | undefined;
+  /** The two hairlines at the edges of the column. */
+  rails?: boolean | undefined;
+  /** The color behind the page. */
+  surface?: "subtle" | "white" | undefined;
+  /** Lets the reader's theme choice apply. Only the docs have a dark theme. */
+  themed?: boolean | undefined;
+  /** A page that is always dark. Only the enterprise page is. */
+  tone?: "dark" | undefined;
   title: string;
 }
 
@@ -54,7 +63,7 @@ const {
   breadcrumbs,
   dateModified,
   datePublished,
-  description = "Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked.",
+  description = "Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.",
   jsonLdNodes,
   mainEntityId,
   markdownHref,
@@ -64,6 +73,10 @@ const {
   ogType = "website",
   pageStatus,
   pageType,
+  rails = true,
+  surface = "subtle",
+  themed = false,
+  tone,
   title,
 } = Astro.props;
 
@@ -100,6 +113,9 @@ const resolveOgImageType = (imageUrl: string): string => {
   return "image/png";
 };
 
+const lightThemeColor = surface === "white" ? "#ffffff" : "#fafafa";
+const themeColor = tone === "dark" ? "#111111" : lightThemeColor;
+
 const pageTitle = resolvePageTitle();
 const resolvedOgImage = new URL(ogImage, siteOrigin).href;
 const resolvedOgImageAlt = ogImageAlt ?? pageTitle;
@@ -134,11 +150,17 @@ const jsonLdScript = effectiveNoindex
 ---
 
 <!doctype html>
-<html lang="en" class="dark" data-page-status={pageStatus}>
+<html
+  lang="en"
+  class={tone}
+  data-page-status={pageStatus}
+  data-page-surface={surface}
+  data-page-tone={tone}
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content={themeColor} />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     {effectiveNoindex ? (
@@ -205,21 +227,25 @@ const jsonLdScript = effectiveNoindex
         <link
           rel="alternate"
           type="application/rss+xml"
-          title="Peal Changelog"
-          href="/rss.xml"
-        />
-        <link
-          rel="alternate"
-          type="application/rss+xml"
           title="Peal Blog RSS"
           href="/blog/rss.xml"
         />
-        <link
-          rel="alternate"
-          type="application/feed+json"
-          title="Peal Changelog (JSON Feed)"
-          href="/changelog/feed.json"
-        />
+        {hasReleases && (
+          <>
+            <link
+              rel="alternate"
+              type="application/rss+xml"
+              title="Peal Changelog"
+              href="/rss.xml"
+            />
+            <link
+              rel="alternate"
+              type="application/feed+json"
+              title="Peal Changelog (JSON Feed)"
+              href="/changelog/feed.json"
+            />
+          </>
+        )}
         {markdownHref !== undefined && (
           <link
             rel="alternate"
@@ -232,62 +258,51 @@ const jsonLdScript = effectiveNoindex
     )}
     <Font cssVariable="--font-peal-sans" preload />
     <Font cssVariable="--font-peal-mono" />
-    <script is:inline>
-      (() => {
-        try {
-          const pref = window.localStorage.getItem("peal:theme");
+    {themed && (
+      <script is:inline>
+        (() => {
+          try {
+            const pref = window.localStorage.getItem("peal:theme");
 
-          const systemDark =
-            window.matchMedia?.("(prefers-color-scheme: dark)").matches ===
-            true;
+            const systemDark =
+              window.matchMedia?.("(prefers-color-scheme: dark)").matches ===
+              true;
 
-          const dark = pref === "system" ? systemDark : pref !== "light";
+            const dark = pref === "dark" || (pref === "system" && systemDark);
 
-          document.documentElement.classList.toggle("dark", dark);
-          const color = dark ? "#000000" : "#ffffff";
+            document.documentElement.classList.toggle("dark", dark);
 
-          document
-            .querySelector('meta[name="theme-color"]')
-            ?.setAttribute("content", color);
-        } catch {
-          document.documentElement.classList.add("dark");
-        }
-      })();
-    </script>
+            if (dark) {
+              document
+                .querySelector('meta[name="theme-color"]')
+                ?.setAttribute("content", "#18181b");
+            }
+          } catch {
+            document.documentElement.classList.remove("dark");
+          }
+        })();
+      </script>
+    )}
     {jsonLdScript !== null && (
       <script is:inline type="application/ld+json" set:html={jsonLdScript} />
     )}
     <slot name="head" />
   </head>
-  <body class="bg-background text-foreground min-h-screen antialiased">
+  <body class="bg-page text-foreground relative min-h-screen antialiased">
+    {rails && <div aria-hidden="true" class="site-rails"></div>}
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[#415eee] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
     >
       Skip to content
     </a>
     <SiteHeader currentPath={currentPath} />
-    <main id="main-content" class="overflow-x-clip">
+    <main id="main-content" class="relative z-[1] overflow-x-clip">
       <slot />
     </main>
     <SiteFooter />
     <CommandSearch />
     <SupportChat />
     <AnalyticsNotice />
-    <script>
-      import { initPealReveals } from "../lib/motion.ts";
-
-      if (document.readyState === "loading") {
-        document.addEventListener(
-          "DOMContentLoaded",
-          () => {
-            initPealReveals();
-          },
-          { once: true }
-        );
-      } else {
-        initPealReveals();
-      }
-    </script>
   </body>
 </html>

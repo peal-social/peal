@@ -1,0 +1,267 @@
+---
+/** One step of an ad change, drawn from `from` to `to` on the 1080-unit canvas. */
+interface Step {
+  readonly color: string;
+  readonly from: number;
+  readonly label: string;
+  readonly to: number;
+  readonly y: number;
+}
+
+const steps: readonly Step[] = [
+  { color: "#ffca00", from: 200, label: "Propose", to: 326, y: 470 },
+  { color: "#b9a6ff", from: 333, label: "Check limits", to: 706, y: 540 },
+  { color: "#6c83f3", from: 713, label: "Approve", to: 960, y: 610 },
+];
+---
+
+<!-- It has its own layer, so the page behind it is not drawn again with every frame. -->
+<svg
+  viewBox="0 0 1080 1080"
+  aria-hidden="true"
+  class="art will-change-transform pointer-events-none absolute top-1/2 right-[calc(-1*min(40px,3vw))] hidden size-[min(640px,52vw)] -translate-y-1/2 fill-[#f4f4f5] text-[26px] font-medium xl:block"
+>
+  <defs>
+    <filter id="bar-glow" x="-30%" y="-300%" width="160%" height="700%">
+      <feGaussianBlur
+        in="SourceGraphic"
+        stdDeviation="4"
+        result="blur"
+      ></feGaussianBlur>
+      <feMerge>
+        <feMergeNode in="blur"></feMergeNode>
+        <feMergeNode in="SourceGraphic"></feMergeNode>
+      </feMerge>
+    </filter>
+  </defs>
+  <g class="scene">
+    <rect x="959" y="410" width="2" height="260" rx="1" opacity="0.3"></rect>
+    <text class="live" x="960" y="382" text-anchor="end">
+      Live on Meta or Google
+    </text>
+    {steps.map(({ color, from, label, to, y }, index) => (
+      <g>
+        <rect
+          x={from + 0.75}
+          y={y - 6.25}
+          width={to - from - 1.5}
+          height="12.5"
+          rx="6.25"
+          fill="none"
+          stroke="#f4f4f5"
+          stroke-width="1.5"
+          stroke-dasharray="4 6"
+          opacity="0.35"
+        ></rect>
+        <rect
+          class={`fill-${String(index)}`}
+          x={from}
+          y={y - 7}
+          width={to - from}
+          height="14"
+          rx="7"
+          opacity="0.2"
+        ></rect>
+        <rect
+          class={`head-${String(index)}`}
+          x={to - (to - from) * 0.28}
+          y={y - 7}
+          width={(to - from) * 0.28}
+          height="14"
+          rx="7"
+          fill={color}
+          filter="url(#bar-glow)"
+        ></rect>
+        <text x="168" y={y + 9} text-anchor="end">
+          {label}
+        </text>
+      </g>
+    ))}
+    <g class="playhead">
+      <rect x="959" y="410" width="2" height="260" rx="1"></rect>
+      <circle cx="960" cy="410" r="9"></circle>
+    </g>
+  </g>
+</svg>
+
+<style>
+  /* The line crosses 760 units between 8% and 62%, and each bar fills while the line is over it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .scene,
+    .live,
+    .playhead,
+    [class^="fill-"],
+    [class^="head-"] {
+      /* Written out, because the build drops an animation shorthand that has no name. */
+      animation-duration: 10s;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+      animation-fill-mode: both;
+    }
+
+    .scene {
+      animation-name: scene;
+    }
+
+    .live {
+      animation-name: live;
+    }
+
+    .playhead {
+      animation-name: playhead;
+    }
+
+    .fill-0 {
+      animation-name: fill-0;
+    }
+
+    .fill-1 {
+      animation-name: fill-1;
+    }
+
+    .fill-2 {
+      animation-name: fill-2;
+    }
+
+    .head-0 {
+      animation-name: head-0;
+    }
+
+    .head-1 {
+      animation-name: head-1;
+    }
+
+    .head-2 {
+      animation-name: head-2;
+    }
+  }
+
+  @keyframes scene {
+    0%,
+    100% {
+      opacity: 0;
+    }
+
+    3%,
+    96% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes live {
+    0%,
+    60% {
+      opacity: 0.5;
+    }
+
+    63%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes playhead {
+    0%,
+    8% {
+      transform: translateX(-760px);
+    }
+
+    62%,
+    100% {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes fill-0 {
+    0%,
+    8% {
+      width: 0;
+    }
+
+    17%,
+    100% {
+      width: 126px;
+    }
+  }
+
+  @keyframes fill-1 {
+    0%,
+    17.5% {
+      width: 0;
+    }
+
+    44%,
+    100% {
+      width: 373px;
+    }
+  }
+
+  @keyframes fill-2 {
+    0%,
+    44.5% {
+      width: 0;
+    }
+
+    62%,
+    100% {
+      width: 247px;
+    }
+  }
+
+  @keyframes head-0 {
+    0%,
+    8% {
+      x: 200px;
+      width: 0;
+    }
+
+    10.5% {
+      x: 200px;
+      width: 35px;
+    }
+
+    17%,
+    100% {
+      x: 291px;
+      width: 35px;
+    }
+  }
+
+  @keyframes head-1 {
+    0%,
+    17.5% {
+      x: 333px;
+      width: 0;
+    }
+
+    24.9% {
+      x: 333px;
+      width: 104px;
+    }
+
+    44%,
+    100% {
+      x: 602px;
+      width: 104px;
+    }
+  }
+
+  @keyframes head-2 {
+    0%,
+    44.5% {
+      x: 713px;
+      width: 0;
+    }
+
+    49.4% {
+      x: 713px;
+      width: 69px;
+    }
+
+    62%,
+    100% {
+      x: 891px;
+      width: 69px;
+    }
+  }
+</style>

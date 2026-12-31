@@ -1,0 +1,61 @@
+---
+import Icon from "../primitives/icon.astro";
+import AppFrame from "./app-frame.astro";
+import SlideFrame from "./slide-frame.astro";
+import SlideTabs from "./slide-tabs.astro";
+
+const slots = [
+  "Mon 09:00",
+  "Tue 10:00",
+  "Wed 12:00",
+  "Thu 17:30",
+  "Fri 10:00",
+] as const;
+---
+
+<SlideFrame
+  windowWidth={800}
+  label="Peal's weekly queue with five posting times, and a post taking the next free one, Wednesday January 13 at 12:00."
+>
+  <AppFrame page="Publish">
+    <div class="px-5 pt-1">
+      <SlideTabs selected="Queue" />
+      <p class="mt-5 text-[13px] font-medium">Weekly slots</p>
+      <div class="mt-2.5 w-[560px] rounded-[12px] border border-[#e5e7eb] p-4">
+        <div class="flex w-[270px] flex-wrap gap-1.5">
+          {slots.map((slot) => (
+            <span class="inline-flex h-6 items-center gap-1.5 rounded-full bg-[#f3f4f6] px-2.5 font-medium tabular-nums">
+              {slot}
+              <Icon name="x" size={9} class="text-[#646c7c]" />
+            </span>
+          ))}
+        </div>
+        <div class="mt-3 flex items-center gap-1.5 font-medium">
+          <span class="flex h-7 w-[68px] items-center justify-between rounded-[8px] border border-[#e5e7eb] px-2.5">
+            Sat <Icon name="chevronDown" size={10} class="text-[#646c7c]" />
+          </span>
+          <span class="flex h-7 w-[72px] items-center justify-between rounded-[8px] border border-[#e5e7eb] px-2.5 tabular-nums">
+            11:00 <Icon name="clock" size={10} />
+          </span>
+          <span class="flex h-7 items-center rounded-full bg-[#f3f4f6] px-3">
+            Add slot
+          </span>
+        </div>
+      </div>
+    </div>
+  </AppFrame>
+  <div
+    slot="over"
+    class="shadow-card absolute top-[340px] left-[150px] flex w-max items-center gap-2 rounded-[10px] bg-white p-3 text-[11px] leading-[16px] font-medium whitespace-nowrap text-[#101828]"
+  >
+    <span class="flex h-8 items-center gap-2.5 rounded-[8px] border border-[#e5e7eb] px-2.5 tabular-nums">
+      Jan 13, 2027, 12:00 <Icon name="calendar" size={11} />
+    </span>
+    <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-2.5">
+      Next queue slot
+    </span>
+    <span class="ml-auto flex h-7 items-center rounded-full bg-black px-3 text-white">
+      Schedule
+    </span>
+  </div>
+</SlideFrame>

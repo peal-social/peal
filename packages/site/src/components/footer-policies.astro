@@ -1,0 +1,88 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./primitives/icon.astro";
+
+const policies = [
+  { href: "/legal/terms-of-service", label: "Terms of service" },
+  { href: "/legal/privacy-policy", label: "Privacy policy" },
+  { href: "/legal/cookie-policy", label: "Cookie policy" },
+  { href: "/legal/dpa", label: "Data processing agreement" },
+  { href: "/legal/data-deletion", label: "Data deletion" },
+  { href: "/legal/security", label: "Security and licensing" },
+  { href: "/legal/legal-notice", label: "Legal notice" },
+  { href: "/legal", label: "All legal pages" },
+] as const;
+
+export interface Props {
+  class: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<!-- Works without JavaScript. The script only adds Escape and a click outside. -->
+<details data-footer-policies class="group relative w-fit">
+  <summary
+    class={cn(
+      className,
+      "flex list-none items-center gap-1 rounded-xs [&::-webkit-details-marker]:hidden cursor-pointer"
+    )}
+  >
+    Policies
+    <Icon
+      name="chevronDown"
+      size={12}
+      class="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+    />
+  </summary>
+  <ul class="bg-card shadow-card absolute bottom-full z-10 mb-2 w-[216px] rounded-[8px] p-1 right-0 left-auto max-lg:right-auto max-md:-left-2">
+    {policies.map((policy) => (
+      <li>
+        <a
+          href={policy.href}
+          class="text-muted-foreground hover:bg-surface-pill hover:text-foreground focus-visible:bg-surface-pill block rounded-[6px] px-2 py-1.5 text-[13px] leading-[20px] font-medium transition-colors duration-150"
+        >
+          {policy.label}
+        </a>
+      </li>
+    ))}
+  </ul>
+</details>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      opacity: 0;
+      translate: 0 4px;
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        content-visibility 150ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+</style>
+
+<script>
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(
+    "[data-footer-policies]"
+  )) {
+    document.addEventListener("click", (event) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+
+    menu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    });
+  }
+</script>

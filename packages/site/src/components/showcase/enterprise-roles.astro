@@ -1,0 +1,64 @@
+---
+/** The permissions of each role, as in `packages/shared/src/Roles.ts`: owner, editor, approver. */
+const permissions: readonly (readonly [string, boolean, boolean, boolean])[] = [
+  ["See posts, analytics, and ads", true, true, true],
+  ["Write and schedule posts", true, true, false],
+  ["Approve posts", true, false, true],
+  ["Propose ad changes", true, true, false],
+  ["Approve ad changes", true, false, false],
+  ["Connect accounts", true, false, false],
+  ["Manage members and API keys", true, false, false],
+];
+
+const row =
+  "grid grid-cols-[232px_90px_90px_90px] items-center border-t border-[#2e2e33] px-4";
+---
+
+<div class="art-panel absolute top-7 left-7 h-[65px] w-[520px] px-4 py-3.5">
+  <p class="flex items-baseline gap-2.5 text-[13px] leading-[18px] font-medium">
+    Owner <span class="text-[11px] font-normal text-[#8b8b94]">Role</span>
+  </p>
+  <p class="mt-1 text-[11px] leading-[15px] text-[#a1a1aa]">
+    Approves ad changes, sets ad limits, and manages members and keys.
+  </p>
+</div>
+
+<div class="art-panel absolute top-[104px] left-7 w-[520px] overflow-hidden">
+  <p class="flex h-10 items-center gap-3 px-4 text-[12px] font-medium">
+    Permissions <span class="text-[11px] font-normal">3 roles</span>
+  </p>
+  <div class={`${row} h-7 bg-[#18181b] text-[10px] text-[#a1a1aa]`}>
+    <span>Permission</span>
+    {["Owner", "Editor", "Approver"].map((role) => (
+      <span class="text-center">{role}</span>
+    ))}
+  </div>
+  {permissions.map(([label, ...allowed], index) => (
+    <div class={`${row} h-[30px] text-[11px]`}>
+      <span>{label}</span>
+      {allowed.map((isAllowed) => (
+        <span
+          class:list={[
+            "relative mx-auto grid size-3.5 place-items-center rounded-[4px] shadow-[0_0_0_1px_rgb(255_255_255/0.22)]",
+            isAllowed && "art-lit",
+          ]}
+          style={`--wait: ${String(index * 0.12)}s`}
+        >
+          {isAllowed && (
+            <svg
+              viewBox="0 0 10 10"
+              width="10"
+              height="10"
+              fill="none"
+              stroke="#fff"
+              stroke-width="1.5"
+              class="relative"
+            >
+              <path d="m2 5.2 2 2 4-4.4"></path>
+            </svg>
+          )}
+        </span>
+      ))}
+    </div>
+  ))}
+</div>

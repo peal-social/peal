@@ -1,6 +1,6 @@
 {
   "name": "@peal-social/cli",
-  "version": "2.0.0-alpha.0",
+  "version": "0.1.0",
   "description": "Official CLI for Peal's social media scheduling and Meta/Google Ads control plane, generated from @peal/domain via @alchemy.run/domain/Cli.",
   "homepage": "https://peal.social/docs/sdk-and-api",
   "bugs": "https://github.com/peal-social/peal/issues",

@@ -30,7 +30,7 @@ export const GET: APIRoute<ChangelogMarkdownProps> = ({ props }) => {
     `> Canonical URL: ${SITE_ORIGIN}/changelog/${entry.id}`,
     `> Version: ${entry.data.version} · Released: ${formatIsoDate(entry.data.publishedAt)}`,
     "",
-    `# ${entry.data.version} — ${entry.data.title}`,
+    `# ${entry.data.version}: ${entry.data.title}`,
     "",
     `> ${entry.data.summary}`,
     "",

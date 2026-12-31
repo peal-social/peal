@@ -393,7 +393,7 @@ const formatBackupOutputs = (backup: { readonly bucket: Cloudflare.R2.Bucket } |
       };
 
 /**
- * EU-first Peal V2 Cloud application stack on a remote Scaleway Start-2-L Docker host:
+ * EU-first Peal Cloud application stack on a remote Scaleway Start-2-L Docker host:
  * - `Docker.Context` over SSH (`PEAL_DOCKER_SSH_HOST`, fail-closed in `prod`)
  * - Cloudflare Tunnel + proxied split-origin DNS (`api.peal.social` + `app.peal.social` with explicit CORS)
  * - Cloudflare R2 EU media bucket (`jurisdiction: "eu"`, `locationHint: "weur"`, browser upload CORS)

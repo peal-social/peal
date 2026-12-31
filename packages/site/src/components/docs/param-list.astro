@@ -13,18 +13,28 @@ const { rows } = Astro.props;
   {rows.map((row) => (
     <div class="border-border border-b py-3">
       <dt class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span class="text-foreground font-mono text-[0.8125rem] font-medium [overflow-wrap:anywhere]">
-          {row.name.split(".").map((part, index) => index === 0 ? part : <Fragment>.<wbr />{part}</Fragment>)}
+        <span class="text-foreground font-mono text-[13px] leading-[20px] font-medium [overflow-wrap:anywhere]">
+          {row.name.split(".").map((part, index) =>
+            index === 0 ? (
+              part
+            ) : (
+              <Fragment>.<wbr />
+                {part}
+              </Fragment>
+            )
+          )}
         </span>
-        <span class="text-muted-foreground font-mono text-xs break-words">
+        <span class="text-faint font-mono text-[12px] leading-[20px] break-words">
           {row.type}
         </span>
         {row.required === true && (
-          <span class="text-xs text-red-700 dark:text-red-300">required</span>
+          <span class="text-[12px] leading-[20px] text-red-700 dark:text-red-300">
+            required
+          </span>
         )}
       </dt>
       {row.description.length > 0 && (
-        <dd class="text-muted-foreground mt-1 text-sm leading-relaxed">
+        <dd class="text-muted-foreground mt-1">
           {inlineCodeSegments(row.description).map((segment) =>
             segment.isCode ? <code>{segment.text}</code> : segment.text
           )}

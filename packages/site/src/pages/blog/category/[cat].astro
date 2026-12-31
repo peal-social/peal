@@ -1,8 +1,7 @@
 ---
 import type { BlogCategoryTab } from "../../../components/blocks/blog-post-grid.astro";
 import BlogPostGrid from "../../../components/blocks/blog-post-grid.astro";
-import PageHero from "../../../components/blocks/page-hero.astro";
-import BlogRssPill from "../../../components/blog/blog-rss-pill.astro";
+import ClosingBand from "../../../components/blocks/closing-band.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import {
   buildItemListNode,
@@ -32,15 +31,15 @@ export const getStaticPaths = async () => {
 const CATEGORY_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   [
     "ads-control",
-    "Deep dives on paid ads guardrails, human-approved Change Sheets, spend ceilings, verification, and rollback across Meta Ads and Google Ads.",
+    "How Peal handles Meta and Google Ads: who approves a change, what the limits are, and how to roll it back.",
   ],
   [
-    "releases",
-    "Product release stories, architecture notes, and major launches from the team building Peal for social publishing, paid ads, and AI agents.",
+    "ai-mcp",
+    "How agents work with Peal: what they can do, and what they leave to a person.",
   ],
   [
     "self-hosting",
-    "Guides on self-hosting Peal with Docker Compose, PostgreSQL 18, encrypted backups, upgrades, and registering your own platform apps.",
+    "How to run Peal on your own server with Docker Compose, back it up, and upgrade it.",
   ],
 ]);
 
@@ -49,7 +48,7 @@ const { allSummaries, category, posts } = Astro.props;
 const categorySet = new Set<string>(allSummaries.map((post) => post.category));
 
 const categoryTabs: readonly BlogCategoryTab[] = [
-  { active: false, href: "/blog", label: "All", slug: "all" },
+  { active: false, href: "/blog", label: "All articles", slug: "all" },
   ...[...categorySet]
     .toSorted((left, right) => left.localeCompare(right))
     .map((slug) => ({
@@ -64,7 +63,7 @@ const categoryLabel = formatBlogCategory(category);
 
 const categoryDescription =
   CATEGORY_DESCRIPTIONS.get(category) ??
-  `Engineering articles and guides on ${categoryLabel.toLowerCase()} from the team building Peal for social publishing, paid ads, and AI agents.`;
+  `Posts about ${categoryLabel.toLowerCase()} from the team that builds Peal.`;
 
 const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
 const canonicalUrl = canonicalPageUrl(`/blog/category/${category}`, origin);
@@ -76,7 +75,7 @@ const categoryListNode = buildItemListNode(
     url: `/blog/${post.slug}`,
   })),
   canonicalUrl,
-  `Peal Blog — ${categoryLabel}`,
+  `Peal Blog: ${categoryLabel}`,
   origin
 );
 
@@ -96,19 +95,9 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
   mainEntityId={categoryListNode === null ? undefined : itemListId(canonicalUrl)}
   jsonLdNodes={jsonLdNodes}
 >
-  <PageHero
-    eyebrow="Category"
-    title={categoryLabel}
-    subtitle={`${String(posts.length)} ${posts.length === 1 ? "post" : "posts"}`}
-    class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
-  >
-    <BlogRssPill />
-  </PageHero>
+  <h1 class="sr-only">{categoryLabel}</h1>
 
-  <BlogPostGrid
-    heading={categoryLabel}
-    categories={categoryTabs}
-    posts={posts}
-    cols={3}
-  />
+  <BlogPostGrid categories={categoryTabs} posts={posts} />
+
+  <ClosingBand spine={false} />
 </BaseLayout>

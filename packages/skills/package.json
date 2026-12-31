@@ -1,6 +1,6 @@
 {
   "name": "@peal-social/skills",
-  "version": "2.0.0-alpha.0",
+  "version": "0.1.0",
   "description": "Peal agent skill and plugin manifests for Claude Code, Codex, and Cursor.",
   "homepage": "https://peal.social/docs/mcp",
   "bugs": "https://github.com/peal-social/peal/issues",

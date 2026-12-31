@@ -2,16 +2,20 @@
 import type { HTMLAttributes } from "astro/types";
 
 import { codeTextOf } from "../../lib/code-html.ts";
+import { codeLanguageLabel } from "../../lib/code-lang.ts";
 import CopyButton from "../primitives/copy-button.astro";
 
-type Props = HTMLAttributes<"pre">;
+type Props = HTMLAttributes<"pre"> & { "data-language"?: string };
 
 const html = await Astro.slots.render("default");
 ---
 
-<div class="peal-docs-pre relative">
-  <pre {...Astro.props} set:html={html} />
-  <div class="absolute top-2 right-2">
-    <CopyButton text={codeTextOf(html)} variant="icon" size="sm" ariaLabel="Copy code" />
+<div class="peal-code-frame my-4">
+  <div class="peal-code-bar">
+    <span>{codeLanguageLabel(Astro.props["data-language"])}</span>
+    <CopyButton text={codeTextOf(html)} variant="code" ariaLabel="Copy code" />
+  </div>
+  <div class="peal-code-viewport">
+    <pre {...Astro.props} set:html={html} />
   </div>
 </div>

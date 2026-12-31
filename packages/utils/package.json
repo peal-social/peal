@@ -1,7 +1,7 @@
 {
   "name": "@peal/utils",
   "private": true,
-  "description": "Workspace tooling, CI scripts, drift gates, docs codegen, repository invariants, and Bun test preload for Peal V2.",
+  "description": "Workspace tooling, CI scripts, drift gates, docs codegen, repository invariants, and Bun test preload for Peal.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

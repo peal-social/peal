@@ -19,7 +19,6 @@ import {
   encodeAnalyticsChoice,
 } from "../src/lib/analytics-choice.ts";
 import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
-import { northstarPeople } from "../src/lib/northstar.ts";
 import { pricingMarkdown } from "../src/lib/pricing-markdown.ts";
 import {
   classifyDocsSearchSection,
@@ -31,7 +30,6 @@ import {
   chatButtonAfter,
   hasConversation,
 } from "../src/lib/support-chat.ts";
-import { testimonials } from "../src/lib/testimonials.ts";
 
 const SearchIndexResponseSchema = Schema.Struct({
   items: Schema.Array(
@@ -58,21 +56,14 @@ const extractRegexKeys = (source: string, pattern: RegExp): string[] =>
     return key.length > 0 ? [key] : [];
   });
 
-const collectProductionSyncKeys = (
-  dir: string,
-  devPagesDir: string
-): string[] => {
+const collectSyncKeys = (dir: string): string[] => {
   const found: string[] = [];
 
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      if (fullPath === devPagesDir) {
-        continue;
-      }
-
-      found.push(...collectProductionSyncKeys(fullPath, devPagesDir));
+      found.push(...collectSyncKeys(fullPath));
     } else if (entry.name.endsWith(".astro") || entry.name.endsWith(".mdx")) {
       const content = readFileSync(fullPath, "utf-8");
 
@@ -114,8 +105,7 @@ const STORAGE_ACCESS_RE =
 
 const collectUnexpectedStorageFiles = (
   dir: string,
-  allowedFiles: ReadonlySet<string>,
-  ignoredDirs: ReadonlySet<string>
+  allowedFiles: ReadonlySet<string>
 ): string[] => {
   const unexpected: string[] = [];
 
@@ -123,13 +113,7 @@ const collectUnexpectedStorageFiles = (
     const fullPath = path.join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      if (ignoredDirs.has(fullPath)) {
-        continue;
-      }
-
-      unexpected.push(
-        ...collectUnexpectedStorageFiles(fullPath, allowedFiles, ignoredDirs)
-      );
+      unexpected.push(...collectUnexpectedStorageFiles(fullPath, allowedFiles));
     } else if (
       (entry.name.endsWith(".ts") ||
         entry.name.endsWith(".tsx") ||
@@ -321,7 +305,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     ).toContain(setupPrompt);
   });
 
-  it("takes the MCP tool names, scopes, and count on the home page from the server's allowlist", () => {
+  it("takes the MCP tool names and count on the home page from the server's allowlist", () => {
     const apiSource = readRepo("packages/domain/src/Apis.api.ts");
 
     const allowlist =
@@ -341,29 +325,13 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(toolNames).toHaveLength(mcpToolCount);
 
     const showcase = readRepo(
-      "packages/site/src/components/showcase/mcp-ledger-window.astro"
+      "packages/site/src/components/showcase/agent-terminal.astro"
     );
 
     const shown = [...showcase.matchAll(/Peal_\w+/gu)].map(([name]) => name);
 
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.filter((name) => !toolNames.includes(name))).toStrictEqual([]);
-
-    const toolDocs = readRepo(
-      "packages/site/src/content/docs/agents/tools.mdx"
-    );
-
-    for (const row of showcase.matchAll(
-      /scope: "(?<scope>[^"]+)",\s+tool: "(?<tool>[^"]+)"/gu
-    )) {
-      const { scope = "", tool = "" } = row.groups ?? {};
-
-      const docsRow = toolDocs
-        .split("\n")
-        .find((line) => line.includes(`\`${tool}\``));
-
-      expect(docsRow, tool).toContain(`\`${scope}\``);
-    }
   });
 
   it("gives agents the same plans and prices as the pricing page", () => {
@@ -439,7 +407,9 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(headerSource).toContain("aria-current");
+    expect(
+      readRepo("packages/site/src/components/header/nav-link.astro")
+    ).toContain("aria-current");
     expect(headerSource).toContain("Escape");
     expect(headerSource).toContain("data-mobile-menu");
 
@@ -496,7 +466,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "Referrer-Policy: strict-origin-when-cross-origin"
     );
     expect(headersFile).toContain(
-      "Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()"
+      "Permissions-Policy: camera=(), microphone=(), geolocation=()"
     );
     expect(headersFile).toContain("Content-Type: text/markdown; charset=utf-8");
     expect(headersFile).toContain("X-Robots-Tag: noindex");
@@ -776,8 +746,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     for (const mdPath of [
       "dist/docs/mcp.md",
       "dist/docs/environment-variables.md",
-      "dist/blog/introducing-peal-v2-control-plane.md",
-      "dist/changelog/v2-0-0-peal-v2-clean-slate-launch.md",
+      "dist/blog/turn-agents-into-marketers.md",
     ]) {
       const md = readFileSync(path.join(siteRoot, mdPath), "utf-8");
 
@@ -814,12 +783,7 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(searchIndexRaw).toContain('"POSTGRES_PASSWORD"');
     expect(searchIndexRaw).toContain('"Peal_ProposeAdChange_send"');
-    expect(searchIndexRaw).toContain(
-      '"/blog/introducing-peal-v2-control-plane"'
-    );
-    expect(searchIndexRaw).toContain(
-      '"/changelog/v2-0-0-peal-v2-clean-slate-launch"'
-    );
+    expect(searchIndexRaw).toContain('"/blog/turn-agents-into-marketers"');
 
     // llms.txt is an index of indexes: every section it names exists and lists Markdown pages
     const sectionIndexes = [
@@ -877,10 +841,9 @@ describe("@peal/site documentation and marketing invariants", () => {
       "dist/docs/platforms.md",
       "dist/docs/api-quickstart.md",
       "dist/docs/self-hosting.md",
-      "dist/blog/introducing-peal-v2-control-plane.md",
+      "dist/blog/turn-agents-into-marketers.md",
       "dist/blog/human-approved-ads-change-sheets.md",
       "dist/blog/self-hosting-peal-in-two-containers.md",
-      "dist/changelog/v2-0-0-peal-v2-clean-slate-launch.md",
     ]) {
       const content = readFileSync(path.join(siteRoot, agentMdPath), "utf-8");
 
@@ -899,7 +862,7 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     // Blog Python snippets keep valid 4-space indentation after formatting & build
     const launchBlogMd = readFileSync(
-      path.join(siteRoot, "dist/blog/introducing-peal-v2-control-plane.md"),
+      path.join(siteRoot, "dist/blog/turn-agents-into-marketers.md"),
       "utf-8"
     );
 
@@ -913,7 +876,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(adsBlogMd).toContain(
-      "proposal = client.ads.propose_change(\n    input={"
+      "client.ads.propose_change_sheet(\n    ad_account_id="
     );
     expect(adsBlogMd).not.toContain("attribution_window");
 
@@ -939,22 +902,11 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(existsSync(path.join(siteRoot, "dist/blog/index.html"))).toBe(true);
     expect(
       existsSync(
-        path.join(
-          siteRoot,
-          "dist/blog/introducing-peal-v2-control-plane/index.html"
-        )
+        path.join(siteRoot, "dist/blog/turn-agents-into-marketers/index.html")
       )
     ).toBe(true);
     expect(
-      existsSync(path.join(siteRoot, "dist/blog/category/releases/index.html"))
-    ).toBe(true);
-    expect(
-      existsSync(
-        path.join(
-          siteRoot,
-          "dist/changelog/v2-0-0-peal-v2-clean-slate-launch/index.html"
-        )
-      )
+      existsSync(path.join(siteRoot, "dist/blog/category/ai-mcp/index.html"))
     ).toBe(true);
 
     const blogRss = readFileSync(
@@ -963,7 +915,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(blogRss).toContain("<rss");
-    expect(blogRss).toContain("introducing-peal-v2-control-plane");
+    expect(blogRss).toContain("turn-agents-into-marketers");
 
     const changelogFeedJson = readFileSync(
       path.join(siteRoot, "dist/changelog/feed.json"),
@@ -971,7 +923,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(changelogFeedJson).toContain("https://jsonfeed.org/version/1.1");
-    expect(changelogFeedJson).toContain("v2.0.0");
 
     const sitemapIndex = readFileSync(
       path.join(siteRoot, "dist/sitemap-index.xml"),
@@ -981,14 +932,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(sitemapIndex).toContain("sitemap-0.xml");
   });
 
-  it("keeps header and motion listeners alive across bfcache restore without dead ViewTransitions hooks", () => {
+  it("keeps header listeners alive across bfcache restore without dead ViewTransitions hooks", () => {
     const headerSource = readFileSync(
       path.join(siteRoot, "src/components/site-header.astro"),
-      "utf-8"
-    );
-
-    const motionSource = readFileSync(
-      path.join(siteRoot, "src/lib/motion.ts"),
       "utf-8"
     );
 
@@ -997,21 +943,13 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    for (const source of [headerSource, motionSource, layoutSource]) {
+    for (const source of [headerSource, layoutSource]) {
       expect(source).not.toContain("pagehide");
       expect(source).not.toContain("astro:page-load");
       expect(source).not.toContain("astro:before-swap");
       expect(source).not.toContain("ClientRouter");
     }
 
-    const asciiFieldSource = readFileSync(
-      path.join(siteRoot, "src/lib/ascii-field.ts"),
-      "utf-8"
-    );
-
-    expect(asciiFieldSource).toContain('"visibilitychange"');
-    expect(asciiFieldSource).toContain("prefers-reduced-motion");
-    expect(motionSource).toContain("prefers-reduced-motion");
     expect(headerSource).toContain('"pageshow"');
   });
 
@@ -1026,7 +964,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(normalizeSearchSection("docs", "/docs/sdk-and-api")).toBe("api");
     expect(normalizeSearchSection("docs", "/docs/self-hosting")).toBe("docs");
     expect(normalizeSearchSection("blog", "/blog/post")).toBe("blog");
-    expect(normalizeSearchSection("changelog", "/changelog/v2")).toBe(
+    expect(normalizeSearchSection("changelog", "/changelog/next")).toBe(
       "changelog"
     );
   });
@@ -1111,22 +1049,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(selfHostBlog).not.toContain(
       "# Verify readiness\n\ncurl -sf http://127.0.0.1:3001/healthz"
     );
-  });
-
-  it("publishes only real testimonials, and hides the section while there are none", () => {
-    expect(readRepo("packages/site/src/pages/index.astro")).toContain(
-      "{testimonials.length > 0 && <TestimonialsWall items={testimonials} />}"
-    );
-
-    const inventedNames = Object.values(northstarPeople).map(
-      (person) => person.name
-    );
-
-    for (const item of testimonials) {
-      expect(item.photo).toStartWith("/images/customers/");
-      expect(inventedNames).not.toContain(item.name);
-      expect(item.name).not.toContain("Placeholder");
-    }
   });
 
   it("keeps homepage, legal policies, pricing, and platform specs free of invented testimonials, false encryption/backup claims, and unsupported features", () => {
@@ -1368,10 +1290,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       /\bconst\s+[A-Z0-9_]+_STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
     );
 
-    const siteTabKeys = collectProductionSyncKeys(
-      path.join(siteRoot, "src"),
-      path.join(siteRoot, "src/pages/dev")
-    );
+    const siteTabKeys = collectSyncKeys(path.join(siteRoot, "src"));
 
     expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
     expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
@@ -1428,18 +1347,14 @@ describe("@peal/site documentation and marketing invariants", () => {
       path.join(siteRoot, "src/lib/site-analytics.ts"),
     ]);
 
-    const ignoredDirs = new Set([path.join(siteRoot, "src/pages/dev")]);
-
     const unexpectedStorageFiles = [
       ...collectUnexpectedStorageFiles(
         path.join(repoRoot, "packages/app/src"),
-        auditedBrowserStorageFiles,
-        ignoredDirs
+        auditedBrowserStorageFiles
       ),
       ...collectUnexpectedStorageFiles(
         path.join(siteRoot, "src"),
-        auditedBrowserStorageFiles,
-        ignoredDirs
+        auditedBrowserStorageFiles
       ),
     ];
 
@@ -1788,9 +1703,11 @@ describe("@peal/site documentation and marketing invariants", () => {
       "First comment (pending Google approval on Peal Cloud)"
     );
 
-    const indexSource = readRepo("packages/site/src/pages/index.astro");
+    const homeClosingSource = readRepo(
+      "packages/site/src/components/blocks/home-closing.astro"
+    );
 
-    expect(indexSource).toContain("+ applicable tax");
+    expect(homeClosingSource).toContain("+ applicable tax");
 
     const marketingDataSource = readRepo(
       "packages/site/src/lib/marketing-data.ts"

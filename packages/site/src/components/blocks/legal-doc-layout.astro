@@ -3,10 +3,7 @@ import BaseLayout from "../../layouts/base-layout.astro";
 import type { BreadcrumbInputItem, WebPageType } from "../../lib/json-ld.ts";
 import { parseEnglishDateToIso } from "../../lib/json-ld.ts";
 import { SITE_ORIGIN } from "../../lib/site-content.ts";
-import Icon from "../primitives/icon.astro";
-import TableOfContents from "../primitives/table-of-contents.astro";
-import PageHero from "./page-hero.astro";
-import SectionFrame from "./section-frame.astro";
+import ReadingLayout from "./reading-layout.astro";
 
 export interface LegalTocItem {
   id: string;
@@ -72,6 +69,7 @@ const resolvedMainEntityId =
 ---
 
 <BaseLayout
+  rails={false}
   title={title}
   description={description}
   breadcrumbs={breadcrumbs}
@@ -81,49 +79,24 @@ const resolvedMainEntityId =
   pageType={resolvedPageType}
   mainEntityId={resolvedMainEntityId}
 >
-  <article>
-    <PageHero
-      title={title}
-      metaLines={[
-        `Effective Date: ${effectiveDate}`,
-        `Last Update: ${lastUpdated}`,
-      ]}
-    />
-
-    <!-- Flush < Legal back link strip (1:1 Monitor Privacy Policy) -->
-    <SectionFrame innerClass="px-gutter py-4 ">
-      <a
-        href={backHref}
-        class="tap text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm font-medium transition-colors duration-150"
-      >
-        <Icon name="chevronLeft" size={14} />
-        <span>{backLabel}</span>
-      </a>
-    </SectionFrame>
-
-    <!-- 2-Col Architectural Legal Split: Sticky Left TOC + Structured Prose -->
-    <SectionFrame>
-      <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr]">
-        <aside
-          aria-label="Table of contents"
-          class="border-border px-gutter pt-8 lg:border-r lg:py-16"
-        >
-          <TableOfContents
-            class="lg:sticky lg:top-24"
-            headings={sections.map((section) => ({
-              depth: 2,
-              slug: section.id,
-              text: section.label,
-            }))}
-          />
-        </aside>
-
-        <div class="px-gutter pt-4 pb-12 sm:pb-16 lg:px-16 lg:pt-16">
-          <div class="editorial-prose max-w-[64ch]">
-            <slot />
-          </div>
-        </div>
+  <ReadingLayout
+    backClass="hidden xl:flex"
+    backHref={backHref}
+    backLabel={backLabel}
+    outline={sections}
+    innerClass="pb-24 md:px-6 lg:pb-36 xl:px-16"
+  >
+    <article>
+      <h1 class="text-foreground-soft text-[32px] leading-[48px] font-medium text-balance">
+        {title}
+      </h1>
+      <div class="text-foreground mt-8 mb-10 text-[16px] leading-[24px]">
+        <p>Last Update: {lastUpdated}</p>
+        <p>Effective Date: {effectiveDate}</p>
       </div>
-    </SectionFrame>
-  </article>
+      <div class="editorial-prose">
+        <slot />
+      </div>
+    </article>
+  </ReadingLayout>
 </BaseLayout>

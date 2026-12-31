@@ -13,13 +13,13 @@ web
 
 ## Product Purpose
 
-Peal is **the modern marketing infrastructure for teams and agents**, covering **Social Media**, **Ads**, and **Analytics** today.
+Peal is **an open-source marketing platform for teams and agents**, covering **Social Media**, **Ads**, and **Analytics** today.
 
 It exists so teams and their AI agents do not have to glue together separate scheduling tools, ad managers, brittle scripts, and unmanaged agent credentials. Success means a team connects its social accounts, ad accounts, and AI agents (via Remote MCP, CLI, or typed SDKs) and safely ships posts, inspects unblended organic and paid analytics, and reviews/approves ad spend changes in one auditable place.
 
 ## Positioning
 
-One open-source, typed marketing control plane (AGPL-3.0 core with Apache-2.0 SDKs, schemas, and agent skills) that pairs an AI-native 17-tool Remote MCP/OpenAPI surface with structural human-in-the-loop safety invariants: agents can read performance, validate drafts, and propose typed Meta and Google Ads **Change Sheets**, while real ad spend mutations, spending limit changes, and unapproved YouTube posts strictly require an authenticated human session (`HumanSessionRequired`) and support rollback. Flat USD workspace pricing with zero per-seat fees on Peal Cloud, or 2-container Docker self-hosting (`peal` + `postgres:18`).
+One open-source, typed marketing control plane (AGPL-3.0 core with Apache-2.0 SDKs, schemas, and agent skills) that pairs an AI-native 18-tool Remote MCP/OpenAPI surface with structural human-in-the-loop safety invariants: agents can read performance, draft and schedule posts, and propose typed Meta and Google Ads **Change Sheets**, while real ad spend mutations, spending limit changes, and unapproved YouTube posts strictly require an authenticated human session (`HumanSessionRequired`) and support rollback. Flat USD workspace pricing with zero per-seat fees on Peal Cloud, or 2-container Docker self-hosting (`peal` + `postgres:18`).
 
 ## Operating Context
 
@@ -36,18 +36,18 @@ One open-source, typed marketing control plane (AGPL-3.0 core with Apache-2.0 SD
 
 ## Brand Commitments
 
-- **Name & Motto:** **Peal** — _"Turn agents into marketers."_ Peal is the modern marketing infrastructure for teams and agents.
+- **Name & Motto:** **Peal** — _"Turn agents into marketers."_ Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.
 - **Tone:** Plain, warm, and direct. Written to "you", about what you can do. Every claim is checked in the code first. See the Voice section of `DESIGN.md`.
 - **Canonical Links & Assets:** Brand mark at `.github/logo/peal-mark.svg` and `packages/ui/src/tokens/peal-mark.ts`; GitHub at `https://github.com/peal-social/peal`; Discord community at `https://discord.gg/VBZ5pPT9ss`; webapp login at `https://app.peal.social/login`; Remote MCP at `https://api.peal.social/api/mcp`.
 
 ## Evidence on Hand
 
-- **Real, verified artifacts in repo:** 8-network platform specs & media limits (`packages/shared`), pricing rate card (`packages/shared`, `packages/ui/src/marketing`), OpenAPI 3.1 contract (`packages/sdk/fern/openapi/openapi.json`), curated 17-tool Remote MCP definition (`packages/domain/src/Apis.api.ts`), self-hosting 2-container `docker-compose.yaml` & `SELF_HOST.md`, documentation & changelog (`packages/site/src/content/`), and public GitHub/Discord links.
+- **Real, verified artifacts in repo:** 8-network platform specs & media limits (`packages/shared`), pricing rate card (`packages/shared`, `packages/ui/src/marketing`), OpenAPI 3.1 contract (`packages/sdk/fern/openapi/openapi.json`), curated 18-tool Remote MCP definition (`packages/domain/src/Apis.api.ts`), self-hosting 2-container `docker-compose.yaml` & `SELF_HOST.md`, documentation & changelog (`packages/site/src/content/`), and public GitHub/Discord links.
 - **Explicit Absences (never fabricate):** No customer testimonials, customer logos, case studies, press quotes, or customer performance benchmarks exist yet. Do not invent or re-introduce placeholder testimonials, quotes, or logos.
 
 ## Product Principles
 
 1. **Human sovereignty over spend and irreversible publishes:** Agents accelerate research, drafting, validation, and Change Sheet proposals, while humans explicitly approve real ad spend mutations, YouTube publishes, and destructive workspace actions.
-2. **One contract across humans and agents:** Web UI, HTTP API, CLI, Apache-2.0 SDKs, and Remote MCP share the same typed domain model and validation rules—no second-class agent integration.
+2. **One contract across humans and agents:** Web UI, HTTP API, CLI, Apache-2.0 SDKs, and Remote MCP share the same typed domain model. Network rules are checked in the composer and by `POST /v1/posts/validate`, not when a post is created through the API.
 3. **Radical transparency and zero lock-in:** Flat USD pricing with zero per-seat tax, unblended organic vs. paid analytics with explicit attribution windows, and first-class 2-container AGPL-3.0 self-hosting.
 4. **Truth over filler:** Ship only verified product facts, specs, and synthetic telemetry examples; never fabricate social proof or name competitors.

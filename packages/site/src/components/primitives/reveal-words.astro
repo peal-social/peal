@@ -1,0 +1,48 @@
+---
+export interface Props {
+  /** When the first phrase starts, in milliseconds. */
+  from?: number;
+  /** Words that come in together. A line never breaks inside one on wide screens. */
+  phrases: readonly string[];
+}
+
+const STEP_MS = 50;
+
+const { from = STEP_MS, phrases } = Astro.props;
+---
+
+{phrases.map((phrase, index) => (
+  <>
+    {index > 0 && " "}
+    <span
+      class="reveal"
+      style={`animation-delay: ${String(from + index * STEP_MS)}ms`}
+    >
+      {phrase}
+    </span>
+  </>
+))}
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      display: inline-block;
+      animation: reveal 1000ms ease-out both;
+    }
+  }
+
+  /* It starts almost clear, not clear, so the browser counts the text as painted from the first frame. */
+  @keyframes reveal {
+    from {
+      opacity: 0.01;
+      filter: blur(5px);
+      transform: translateY(20px);
+    }
+
+    to {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0);
+    }
+  }
+</style>

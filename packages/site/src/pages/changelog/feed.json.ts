@@ -14,7 +14,7 @@ export const GET: APIRoute = async () => {
 
   const feed = {
     description:
-      "New releases of Peal, the modern marketing infrastructure for teams and agents.",
+      "Changes to Peal, the open-source marketing platform for teams and agents.",
     feed_url: `${SITE_ORIGIN}/changelog/feed.json`,
     home_page_url: `${SITE_ORIGIN}/changelog`,
     items: entries.map((entry) => ({

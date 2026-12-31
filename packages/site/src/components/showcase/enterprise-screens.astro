@@ -1,0 +1,131 @@
+---
+import Avatar from "../primitives/avatar.astro";
+import Icon from "../primitives/icon.astro";
+
+export type EnterpriseScreen = "brands" | "clients" | "identity" | "server";
+
+export interface Props {
+  screen: EnterpriseScreen;
+}
+
+const { screen } = Astro.props;
+
+const workspaces = [
+  { accounts: 8, name: "Northstar Coffee" },
+  { accounts: 6, name: "Northstar Tea" },
+  { accounts: 5, name: "Northstar Bakery" },
+  { accounts: 3, name: "Northstar Home" },
+];
+
+const identityGroups = [
+  {
+    detail: "Identity provider (northstar.example)",
+    label: "Sign in with SAML",
+    title: "Single sign-on",
+  },
+  {
+    detail: "Connection details",
+    label: "Sync members with SCIM",
+    title: "Directory sync",
+  },
+];
+
+const serverLines = [
+  "$ git clone https://github.com/\n  peal-social/peal.git",
+  "$ cd peal",
+  "$ ./update.sh",
+  "$ curl localhost:3001/readyz",
+];
+---
+
+<!-- One Peal screen in dark, for the top of a card. -->
+{screen === "brands" && (
+  <div class="art-panel w-full p-2 text-[13px]">
+    <p class="px-3 pt-2 pb-2 text-[12px] text-[#a1a1aa]">Workspaces</p>
+    {workspaces.map(({ accounts, name }, index) => (
+      <p
+        class:list={[
+          "flex h-12 items-center gap-3 rounded-[8px] px-3",
+          index === 0 && "bg-[#303036]",
+        ]}
+      >
+        <span class="grid size-7 place-items-center rounded-[7px] bg-[#3f3f46] text-[12px] font-medium">
+          {name.split(" ")[1]?.charAt(0)}
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate leading-[17px] font-medium">{name}</span>
+          <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">
+            {accounts} accounts
+          </span>
+        </span>
+        {index === 0 && <Icon name="check" size={15} />}
+      </p>
+    ))}
+  </div>
+)}
+{screen === "clients" && (
+  <div class="art-panel w-full overflow-hidden text-[12px] leading-[17px]">
+    <p class="flex items-center justify-between px-4 py-3 text-[13px] font-medium">
+      January posts
+      <span class="rounded-[5px] bg-[#9278f5]/20 px-1.5 text-[10.5px] text-[#dcd2ff]">
+        0 / 2 approved
+      </span>
+    </p>
+    <img
+      src="/images/northstar/pour-over.webp"
+      alt=""
+      width="320"
+      height="116"
+      loading="lazy"
+      class="h-[116px] w-full object-cover"
+    />
+    <div class="p-4">
+      <p class="flex items-center gap-2 font-medium">
+        <Avatar person="june" size={20} />
+        Our winter blend is back
+      </p>
+      <p class="mt-1.5 text-[#a1a1aa]">Tue, Jan 12 · 09:00 · Awaiting review</p>
+      <p class="mt-3 flex justify-end gap-2 text-[11px] font-medium">
+        <span class="rounded-full bg-[#303036] px-3 py-1.5">
+          Request changes
+        </span>
+        <span class="rounded-full bg-[#f4f4f5] px-3 py-1.5 text-[#18181b]">
+          Approve
+        </span>
+      </p>
+    </div>
+  </div>
+)}
+{screen === "identity" && (
+  <div class="flex w-full flex-col gap-4 text-[12px]">
+    {identityGroups.map(({ detail, label, title }) => (
+      <div>
+        <p class="mb-2 text-[12px] font-medium">{title}</p>
+        <div class="art-panel">
+          <p class="flex h-12 items-center justify-between px-4">
+            {label}
+            <span class="flex h-[18px] w-8 justify-end rounded-full bg-[#415eee] p-0.5">
+              <span class="size-3.5 rounded-full bg-white"></span>
+            </span>
+          </p>
+          <p class="flex h-10 items-center justify-between gap-2 border-t border-[#2e2e33] px-4 text-[#a1a1aa]">
+            <span class="truncate">{detail}</span>
+            <Icon name="chevronRight" size={13} />
+          </p>
+        </div>
+      </div>
+    ))}
+  </div>
+)}
+{screen === "server" && (
+  <div class="art-panel w-full overflow-hidden">
+    <p class="flex h-10 items-center gap-2 border-b border-[#2e2e33] px-4 text-[12px] text-[#a1a1aa]">
+      <Icon name="terminal" size={13} /> your-server
+    </p>
+    <div class="flex h-[220px] flex-col gap-3 p-4 font-mono text-[11px] leading-[18px]">
+      {serverLines.map((line) => (
+        <p class="whitespace-pre-wrap">{line}</p>
+      ))}
+    </div>
+  </div>
+)}

@@ -51,8 +51,12 @@ export interface MarketingPricingCard {
   readonly featured: boolean;
   readonly highlightItems: readonly MarketingPricingHighlight[];
   readonly highlights: readonly string[];
+  /** The plan this one builds on, or `null` when the card lists everything itself. */
+  readonly includesPlan: string | null;
   readonly monthlyPriceUsdCents: number;
   readonly name: string;
+  /** The short list on the card: only what this plan adds to `includesPlan`. */
+  readonly planItems: readonly string[];
   readonly priceLabel: string;
   readonly shortBadgeLabel: string | null;
   readonly shortCtaLabel: string;
@@ -95,10 +99,10 @@ const tierCopy: Readonly<
     shortCtaLabel: "Start Agency",
   },
   free: {
-    badge: "No card needed",
+    badge: "Try it with your own accounts",
     ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
-    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. 1 Free workspace per person. Every feature is included.`,
+    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. ${String(planRateCard.free.maxSocialAccounts ?? 0)} social accounts, unlimited teammates, and no card needed. 1 Free workspace per person.`,
     featured: false,
     name: "Free",
     shortBadgeLabel: null,
@@ -118,7 +122,7 @@ const tierCopy: Readonly<
     badge: "For many brands",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
     ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each one more, and ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
+    description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each extra account, and ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: false,
     name: "Scale",
     shortBadgeLabel: null,
@@ -139,7 +143,7 @@ const tierCopy: Readonly<
 
 const xAllowanceHighlight = (included: number | null): string => {
   if (included === null) {
-    return "Unlimited X posts with your own X app";
+    return "X posts with your own X app";
   }
 
   return included === 0
@@ -156,6 +160,48 @@ const accountAllowanceHighlight = (tier: PlanTier): string => {
   return extraSocialAccountUsdCents === null
     ? `Up to ${String(includedSocialAccounts)} social accounts`
     : `${String(includedSocialAccounts)} social accounts, then ${formatUsdCents(extraSocialAccountUsdCents)} a month each`;
+};
+
+const planItemsFor = (tier: PlanTier): readonly string[] => {
+  const { includedMonthlyStandardXPosts, includedSocialAccounts } = planRateCard[tier];
+
+  if (includedSocialAccounts === null || includedMonthlyStandardXPosts === null) {
+    return ["No limit on social accounts", "Unlimited teammates", "X posts with your own X app"];
+  }
+
+  const accounts = `${formatInteger(includedSocialAccounts)} social accounts`;
+
+  if (tier === "free") {
+    return [
+      accounts,
+      "1 Free workspace per person",
+      "Unlimited teammates",
+      "MCP server, API, and CLI",
+      "Ads results and approvals",
+      "Client review links",
+      "X with your own X app",
+    ];
+  }
+
+  const xPosts = `${formatInteger(includedMonthlyStandardXPosts)} X posts a month`;
+
+  if (tier === "scale") {
+    return [
+      accounts,
+      `${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each extra account`,
+      xPosts,
+    ];
+  }
+
+  return tier === "pro" ? [accounts, xPosts, "X results"] : [accounts, xPosts];
+};
+
+const includesPlan: Readonly<Record<PlanTier, string | null>> = {
+  agency: "Pro",
+  free: null,
+  pro: "Free",
+  scale: "Agency",
+  selfHosted: null,
 };
 
 const orderedTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale", "selfHosted"];
@@ -194,8 +240,10 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
     featured: copy.featured,
     highlightItems,
     highlights: highlightItems.map((item) => item.text),
+    includesPlan: includesPlan[tier],
     monthlyPriceUsdCents: ent.monthlyPriceUsdCents,
     name: copy.name,
+    planItems: planItemsFor(tier),
     priceLabel: isSelfHosted ? "$0 forever" : `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`,
     shortBadgeLabel: copy.shortBadgeLabel,
     shortCtaLabel: copy.shortCtaLabel,
@@ -204,12 +252,13 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
 });
 
 const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string>> = {
-  bluesky: "Posts and threads, with images up to 2 MB each and alt text.",
-  facebook: "Page posts with links, photos, or video, and a first comment.",
+  bluesky: "Posts and threads, with up to 4 images of 2 MB each and alt text.",
+  facebook: "Page posts with photos or video, Reels, Stories, and a first comment.",
   instagram: "Carousels, Reels, photo and video Stories, and a first comment.",
-  linkedin: `Personal profiles and company pages, PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB, and a first comment.`,
-  threads: "Posts with up to 20 images and videos.",
-  tiktok: "Publish directly or send to drafts. Peal checks that the post went live.",
+  linkedin: `Personal profiles and company Pages, with images, video, and PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB. First comments on company Pages.`,
+  threads: "Text, images, and video, with up to 20 in a carousel.",
+  tiktok:
+    "Videos and photos. Publish directly, or send the post to your TikTok inbox to finish there.",
   x: "Posts and threads. To include links, use your own X app or self-host.",
   youtube: `Shorts and videos up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB, and a first comment (pending Google approval on Peal Cloud).`,
 };
@@ -250,12 +299,13 @@ export const marketingPlatformSpecs: readonly MarketingPlatformSpec[] = allSocia
 export const marketingAdNetworks = [
   {
     description:
-      "See your results, propose budget changes, and boost a post you've already published.",
+      "See your results. Agents can propose budget changes and pause or resume campaigns, and an owner approves.",
     id: "meta" as const,
     label: adNetworkMeta.meta.label,
   },
   {
-    description: "See your results, propose budget changes, and add negative keywords.",
+    description:
+      "See your results. Agents can propose budget changes, pauses, and negative keywords, and an owner approves.",
     id: "google" as const,
     label: adNetworkMeta.google.label,
   },
@@ -277,13 +327,35 @@ export const marketingPricingMeta = {
 } as const;
 
 export const marketingComparisonCategories: readonly {
+  readonly icon: PealIconName;
   readonly id: MarketingComparisonCategoryId;
   readonly label: string;
+  readonly title: string;
 }[] = [
-  { id: "workspace", label: "Workspace & Clients" },
-  { id: "publishing", label: "Publishing & Media" },
-  { id: "ads", label: "Ads Control & Safety" },
-  { id: "automation", label: "Agents, API & SDKs" },
+  {
+    icon: "users",
+    id: "workspace",
+    label: "Accounts and team",
+    title: "No charge per teammate",
+  },
+  {
+    icon: "calendar",
+    id: "publishing",
+    label: "Publishing",
+    title: "Every network on every plan",
+  },
+  {
+    icon: "shieldCheck",
+    id: "ads",
+    label: "Ads",
+    title: "Owner approval on every plan",
+  },
+  {
+    icon: "bot",
+    id: "automation",
+    label: "Agents and developers",
+    title: "MCP and the API are included",
+  },
 ];
 
 export const marketingChangelogCategories: readonly {

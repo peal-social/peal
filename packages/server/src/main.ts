@@ -150,7 +150,7 @@ const seedLocalDemo = Layer.effectDiscard(
           parts: [
             {
               mediaIds: [],
-              text: "Shipping Peal V2 locally across 8 networks + Meta & Google Ads Change Sheets.",
+              text: "Shipping Peal locally across 8 networks + Meta & Google Ads Change Sheets.",
             },
           ],
           postId: PostId.make("post_seed_1"),
@@ -186,7 +186,7 @@ const seedLocalDemo = Layer.effectDiscard(
       .pipe(Effect.ignore);
 
     yield* Effect.logInfo(
-      `Peal V2 server listening on http://${config.host}:${String(config.port)} (in-memory dev workspace: ws_northstar, tokens: peal_dev_owner / peal_dev_agent)`,
+      `Peal server listening on http://${config.host}:${String(config.port)} (in-memory dev workspace: ws_northstar, tokens: peal_dev_owner / peal_dev_agent)`,
     );
   }),
 );

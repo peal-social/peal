@@ -2,14 +2,9 @@
 import { cn } from "@peal/ui/tokens";
 import type { HTMLAttributes } from "astro/types";
 
-type ButtonLinkVariant =
-  | "primary"
-  | "secondary"
-  | "brand"
-  | "outline"
-  | "ghost";
+type ButtonLinkVariant = "primary" | "secondary" | "ghost";
 
-type ButtonLinkSize = "sm" | "md" | "lg";
+type ButtonLinkSize = "sm" | "md";
 
 export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
   class?: string;
@@ -20,22 +15,16 @@ export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
 }
 
 const variantClasses: Readonly<Record<ButtonLinkVariant, string>> = {
-  brand:
-    "border-transparent bg-[#415eee] text-white hover:bg-[#2840bd]",
-  ghost:
-    "border-transparent bg-transparent text-muted-foreground hover:bg-surface-pill hover:text-foreground",
-  outline:
-    "border-border bg-transparent text-foreground hover:border-border-hover hover:bg-surface-subtle",
+  ghost: "bg-transparent text-foreground hover:bg-surface-pill",
   primary:
-    "border-transparent bg-foreground text-background hover:opacity-90",
+    "bg-primary text-white/88 shadow-button-primary hover:bg-[#3f3f46] active:bg-[#52525b]",
   secondary:
-    "border-transparent bg-surface-pill text-foreground hover:bg-accent",
+    "bg-card text-foreground shadow-button hover:bg-surface-pill active:bg-[#e4e4e7] dark:active:bg-accent",
 };
 
 const sizeClasses: Readonly<Record<ButtonLinkSize, string>> = {
-  lg: "h-[40px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
-  md: "h-[40px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
-  sm: "h-[34px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
+  md: "h-8 px-3",
+  sm: "h-7 px-4",
 };
 
 const {
@@ -57,12 +46,11 @@ const resolvedRel = rel ?? (external ? "noopener noreferrer" : undefined);
   href={href}
   target={resolvedTarget}
   rel={resolvedRel}
-  data-slot="button"
+  data-slot="button-link"
   data-size={size}
   class={cn(
-    "inline-flex shrink-0 items-center justify-center rounded-full border font-medium whitespace-nowrap select-none",
-    "transition-[background-color,border-color,color,opacity,transform] duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] active:scale-[0.98]",
-    "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+    "tap inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] text-[13px] leading-[20px] font-medium whitespace-nowrap select-none",
+    "transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]",
     variantClasses[variant],
     sizeClasses[size],
     className

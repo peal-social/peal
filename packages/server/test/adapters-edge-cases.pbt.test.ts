@@ -66,7 +66,7 @@ const bskySegmentGen = gen.constantFrom(
   "https://peal.social/docs",
   "https://peal.social/launch.",
   "http://example.org/a?x=1!",
-  "#PealV2",
+  "#Peal",
   "#Effect4",
   "#123",
   "text",
@@ -595,7 +595,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
               { byteSize: 12, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
             ],
             targetOptions: { platform: "bluesky" },
-            text: "🚀 Launch https://peal.social #PealV2",
+            text: "🚀 Launch https://peal.social #Peal",
           });
           expect(bskyStatusChecks).toBe(2);
           expect(bskyVideo.externalPostId).toContain("3kvid1");

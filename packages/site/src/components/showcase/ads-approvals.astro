@@ -1,0 +1,120 @@
+---
+import AppButton from "./app-button.astro";
+import AppFrame from "./app-frame.astro";
+import AppTabs from "./app-tabs.astro";
+
+export interface Props {
+  /** Shows only the budget change, with nothing waiting beside it. */
+  only?: "budget";
+  /** Draws a pointer on the Approve button. */
+  pointer?: boolean;
+  /** Who proposed the budget change, as the app writes it. */
+  proposer?: string;
+}
+
+const {
+  only,
+  pointer = false,
+  proposer = 'an agent (API key "Claude")',
+} = Astro.props;
+
+const budgetChange = {
+  account: "Northstar Meta Ads",
+  approve: "Approve $120/day",
+  facts: [
+    ["Daily budget now", "$100"],
+    ["Daily budget after approval", "$120"],
+    ["Daily spend change", "+$20/day"],
+    ["Applies to", "120210000000000001"],
+  ],
+  network: "Meta Ads",
+  proposer,
+  reason: "Winter blend orders rose at a steady cost.",
+  spent: "$1,840 / $5,000",
+  title: "Change a daily budget",
+  width: "36.8%",
+} as const;
+
+const keywordChange = {
+  account: "Northstar Google Ads",
+  approve: "Approve",
+  facts: [
+    ["Daily budget after approval", "No change"],
+    ["Applies to", "customers/4410027731/campaigns/20931"],
+    ["Keyword", "free coffee"],
+  ],
+  network: "Google Ads",
+  proposer: "June Park",
+  reason: "People who search for it click the ad and never order.",
+  spent: "$925 / $3,000",
+  title: "Add a negative keyword",
+  width: "30.8%",
+} as const;
+
+const changes = only === "budget" ? [budgetChange] : [budgetChange, keywordChange];
+---
+
+<AppFrame page="Ads" adsCount={changes.length}>
+  <div class="px-5 pt-2">
+    <AppTabs
+      selected="Approvals"
+      tabs={[
+        { label: "Overview" },
+        { count: changes.length, label: "Approvals" },
+        { label: "Accounts" },
+      ]}
+    />
+    <div class="mt-4 space-y-2.5">
+      {changes.map((change, index) => (
+        <div class="rounded-[10px] border border-[#e5e7eb] p-4">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-[12px] leading-[17px] font-medium">{change.title}</p>
+              <p class="mt-0.5 text-[#646c7c]">{change.network} · Proposed by {change.proposer}</p>
+            </div>
+            <span class="rounded-[4px] bg-[#fff3c4] px-1.5 py-px text-[10px] whitespace-nowrap text-[#973c00]">
+              Pending approval
+            </span>
+          </div>
+          <p class="mt-3">{change.reason}</p>
+          <div class="mt-4 grid auto-cols-auto grid-flow-col gap-4">
+            {change.facts.map(([label, value]) => (
+              <div>
+                <p class="text-[#646c7c]">{label}</p>
+                <p class="mt-0.5 tabular-nums">{value}</p>
+              </div>
+            ))}
+          </div>
+          <p class="mt-5 flex justify-between text-[10px] text-[#4b5563] tabular-nums">
+            <span>Spent this month on {change.account}</span>
+            <span>{change.spent}</span>
+          </p>
+          <div class="mt-1 h-1 overflow-hidden rounded-full bg-[#e5e7eb]">
+            <div class="h-full rounded-full bg-[#415eee]" style={`width: ${change.width}`}></div>
+          </div>
+          <div class="mt-4 flex justify-end gap-1.5">
+            <AppButton>Reject</AppButton>
+            <span class="relative">
+              <AppButton primary>{change.approve}</AppButton>
+              {pointer && index === 0 && (
+                <svg
+                  width="18"
+                  height="20"
+                  viewBox="0 0 18 20"
+                  class="absolute top-3.5 right-1 drop-shadow-[0_1px_2px_rgb(0_0_0/0.35)]"
+                >
+                  <path
+                    d="M2 1.5v14.2l3.8-3.4 2.5 5.7 2.7-1.2-2.5-5.6h5.2z"
+                    fill="#18181b"
+                    stroke="#ffffff"
+                    stroke-width="1.25"
+                    stroke-linejoin="round"></path>
+                </svg>
+              )}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</AppFrame>

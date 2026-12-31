@@ -1,0 +1,406 @@
+---
+import { mcpToolCount } from "../../lib/marketing-data.ts";
+import ButtonLink from "../primitives/button-link.astro";
+import LightBeams from "../primitives/light-beams.astro";
+import RevealWords from "../primitives/reveal-words.astro";
+import ConnectPealMenu from "../primitives/connect-peal-menu.astro";
+import AdsApprovals from "../showcase/ads-approvals.astro";
+import AgentTerminal from "../showcase/agent-terminal.astro";
+import AnalyticsResults from "../showcase/analytics-results.astro";
+import CodeWindow from "../showcase/code-window.astro";
+import PublishCalendar from "../showcase/publish-calendar.astro";
+import ReviewPage from "../showcase/review-page.astro";
+
+// The id is also the address: /#ads opens the page on the Ads tab.
+const tabs = [
+  {
+    id: "publish",
+    picture:
+      "Three calls to the Peal API create a post, schedule it, and share it for review. The post is in the Peal calendar on Tuesday, January 12 at 10:00, and the review page shows it to a client.",
+    text: "Schedule posts to eight networks.",
+    title: "Publish",
+  },
+  {
+    id: "ads",
+    picture:
+      "The Approvals screen in Peal. An agent proposes to raise a Meta Ads budget from $100 to $120 a day, with its reason, and an owner is about to approve it. A Google Ads change waits below.",
+    text: "Owners approve every campaign change.",
+    title: "Ads",
+  },
+  {
+    id: "analytics",
+    picture:
+      "The Analytics screen in Peal, with total impressions, engagements, and video views, and a table of posts with the results of each one.",
+    text: "Post and ad results, kept apart.",
+    title: "Analytics",
+  },
+  {
+    id: "agents",
+    picture:
+      "A conversation in Claude Code. The agent creates a LinkedIn post, schedules it for Tuesday, and proposes a new ad budget, which an owner still has to approve.",
+    tag: "MCP",
+    text: `${String(mcpToolCount)} tools for Claude, Cursor, and Codex.`,
+    title: "Agents",
+  },
+  {
+    id: "developers",
+    picture:
+      "A TypeScript file that proposes a new ad budget with the Peal SDK, next to the Peal app, where the change waits for approval.",
+    tag: "API",
+    text: "SDKs, webhooks, and a command line.",
+    title: "Developers",
+  },
+] as const;
+
+const createCode = `await peal.posts.create({ input: {
+  ...post,
+  idempotencyKey: "winter_blend",
+  parts: [{
+    text: "Our winter blend is back.",
+    mediaIds: []
+  }],
+  targets: [{
+    targetId: "li", platform: "linkedin",
+    socialAccountId: "conn_li_northstar"
+  }]
+}})`;
+
+const scheduleCode = `await peal.posts.schedule({ input: {
+  ...post,
+  scheduledAt: "2027-01-12T09:00:00.000Z",
+  timeZone: "Europe/Paris"
+}})`;
+
+const reviewCode = `await peal.reviews.createBatch({ input: {
+  workspaceId: "ws_northstar",
+  reviewBatchId: "rev_january_week_2",
+  title: "Northstar Coffee, 11-17 January",
+  postIds: ["post_winter_blend"],
+  expiresAt: "2027-01-12T08:00:00.000Z"
+}})`;
+
+const proposeCode = `import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient();
+
+const { data } = await peal.ads.proposeChangeSheet({
+  adAccountId: "ad_meta_northstar",
+  network: "meta",
+  kind: "updateBudget",
+  targetRef: "120210000000000001",
+  field: "dailyBudget",
+  currency: "USD",
+  currentDailyBudgetMinorUnits: 10_000,
+  proposedDailyBudgetMinorUnits: 12_000,
+  currentValue: "$100/day",
+  proposedValue: "$120/day",
+  rationale:
+    "Winter blend orders rose at a steady cost."
+});
+
+console.log(data.status); // "pendingApproval"`;
+
+// The words come in a few at a time.
+const subtitle = [
+  "Open-source marketing",
+  "platform for",
+  "teams and agents",
+  "to publish posts,",
+  "run ads,",
+  "and see what works.",
+];
+
+const windowClass = "shadow-window absolute rounded-t-[8px]";
+---
+
+<section class="relative w-full">
+  <LightBeams scene="hero" class="inset-x-0 top-0 h-[1100px] lg:h-[1212px]" />
+  <div class="border-border relative mx-auto max-w-rail border-b px-gutter pt-20 pb-8 lg:pt-40">
+    <div class="lg:max-w-[912px]">
+      <h1 class="text-foreground text-[48px] leading-[55.2px] font-medium tracking-[-1.229px] lg:text-[64px] lg:leading-[73.6px] lg:tracking-[-1.638px]">
+        <span class="md:block"><RevealWords phrases={["Turn agents"]} /></span>{" "}
+        <span class="md:block"><RevealWords phrases={["into marketers"]} from={100} /></span>
+      </h1>
+      <p class="text-muted-foreground mt-4 text-[16px] leading-[24px]">
+        <RevealWords phrases={subtitle} />
+      </p>
+      <div class="mt-4 flex flex-col items-start gap-4 md:flex-row">
+        <ButtonLink href="https://app.peal.social/onboarding/welcome">
+          Start for free
+        </ButtonLink>
+        <ConnectPealMenu />
+      </div>
+    </div>
+  </div>
+
+  <peal-home-tabs class="relative mx-auto block max-w-rail">
+    <!-- The page's rails, over the tabs so a hovered one doesn't cover them. -->
+    <div aria-hidden="true" class="border-rail pointer-events-none absolute inset-0 z-[1] hidden border-x xl:block"></div>
+    <div data-strip class="overflow-x-auto [scrollbar-width:none] md:overflow-visible">
+      <div
+        role="tablist"
+        aria-label="What you can do with Peal"
+        class="border-border flex w-max border-b md:w-auto"
+      >
+        {tabs.map((tab, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`${tab.id}-tab`}
+            data-hash={`#${tab.id}`}
+            aria-controls={`${tab.id}-panel`}
+            aria-selected={index === 0 ? "true" : "false"}
+            tabindex={index === 0 ? "0" : "-1"}
+            class="group border-border md:hover:bg-white/95 relative w-[250px] shrink-0 cursor-pointer border-l bg-white/88 px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink"
+          >
+            <span id={tab.id} aria-hidden="true" class="absolute top-0 left-0 scroll-mt-(--site-header-height)"></span>
+            <span class="flex flex-wrap justify-between gap-1">
+              <span class="text-muted-foreground group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150">
+                {tab.title}
+              </span>
+              {"tag" in tab && (
+                <span class="flex h-6 items-center rounded-full border border-[#18181b]/10 bg-[#18181b]/60 px-1.5 text-[12px] leading-[13.2px] font-medium text-white">
+                  {tab.tag}
+                </span>
+              )}
+            </span>
+            <span class="text-muted-foreground mt-1 block text-[16px] leading-[25.6px] text-balance">
+              {tab.text}
+            </span>
+            <span
+              aria-hidden="true"
+              data-progress
+              class="bg-foreground absolute inset-x-0 bottom-0 hidden h-[2px] origin-left group-aria-selected:block"
+            ></span>
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="p-2">
+      <div class="relative h-[640px] overflow-hidden rounded-[8px] border border-[#18181b]/10 bg-white/45">
+        {tabs.map((tab, index) => (
+          <div
+            role="tabpanel"
+            id={`${tab.id}-panel`}
+            aria-labelledby={`${tab.id}-tab`}
+            tabindex="0"
+            inert={index !== 0}
+            class="absolute inset-0 overflow-hidden transition-[opacity,translate,scale,visibility] duration-350 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2840bd] inert:invisible inert:translate-y-2.5 inert:scale-[0.99] inert:opacity-0 motion-reduce:transition-none"
+          >
+            <div role="img" aria-label={tab.picture} class="absolute inset-0">
+              <div aria-hidden="true" class="absolute inset-0">
+                {tab.id === "publish" && (
+                  <>
+                    <div class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[1060px]`}>
+                      <PublishCalendar />
+                    </div>
+                    <div class="absolute top-[97px] left-[96px] space-y-2.5">
+                      <CodeWindow code={createCode} />
+                      <CodeWindow code={scheduleCode} />
+                      <CodeWindow code={reviewCode} />
+                    </div>
+                    <div class="absolute top-[428px] left-[588px]">
+                      <ReviewPage />
+                    </div>
+                    <svg width="60" height="540" viewBox="0 0 60 540" class="absolute top-0 left-[517px] text-[#71717a]" fill="none" stroke="currentColor">
+                      <path d="M10.5 115.5H28.5V179.5H46.5M46.5 174V185"></path>
+                      <path d="M10.5 353.5H28.5V286.5H46.5M46.5 281V292"></path>
+                      <path d="M10.5 473.5H46.5M46.5 468V479"></path>
+                      <path d="M10.5 113l2.5 2.5-2.5 2.5L8 115.5zM10.5 351l2.5 2.5-2.5 2.5L8 353.5zM10.5 471l2.5 2.5-2.5 2.5L8 473.5z" fill="currentColor" stroke="none"></path>
+                    </svg>
+                  </>
+                )}
+                {tab.id === "ads" && (
+                  <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}>
+                    <AdsApprovals pointer />
+                  </div>
+                )}
+                {tab.id === "analytics" && (
+                  <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px]`}>
+                    <AnalyticsResults />
+                  </div>
+                )}
+                {tab.id === "agents" && (
+                  <>
+                    <div class={`${windowClass} top-16 left-16 h-[723px] w-[1128px] border border-white bg-[#f7f7f7]`}></div>
+                    <div class="absolute top-[112px] left-1/2 -translate-x-1/2 max-md:left-6 max-md:translate-x-0">
+                      <AgentTerminal />
+                    </div>
+                  </>
+                )}
+                {tab.id === "developers" && (
+                  <>
+                    <div class={`${windowClass} top-[97px] left-[572px] h-[640px] w-[724px]`}>
+                      <AdsApprovals only="budget" proposer={'an agent (API key "Budget script")'} />
+                    </div>
+                    <div class="absolute top-[97px] left-[96px]">
+                      <CodeWindow code={proposeCode} file="scripts/propose-budget.ts" />
+                    </div>
+                    <svg width="60" height="540" viewBox="0 0 60 540" class="absolute top-0 left-[517px] text-[#71717a]" fill="none" stroke="currentColor">
+                      <path d="M10.5 257.5H46.5M46.5 252V263"></path>
+                      <path d="M10.5 255l2.5 2.5-2.5 2.5L8 257.5z" fill="currentColor" stroke="none"></path>
+                    </svg>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </peal-home-tabs>
+</section>
+
+<script>
+  import { wireTabList } from "../../lib/tab-list.ts";
+
+  const SHOWN_FOR_MS = 7000;
+
+  const reducedMotion = (): boolean =>
+    globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /**
+   * The five tabs. Each shows for a few seconds until the reader picks one, which stops the rotation for good.
+   * It also waits while the reader looks at a panel, and never starts when they asked for less motion.
+   */
+  class PealHomeTabs extends HTMLElement {
+    private controller: AbortController | null = null;
+    private chosen = false;
+    private onScreen = false;
+    private progress: Animation | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const tabs = [...this.querySelectorAll<HTMLElement>("[role=tab]")];
+
+      const select = wireTabList(this, signal, (selected) => {
+        this.reveal(tabs[selected]);
+        this.start(tabs[selected], () => {
+          select((selected + 1) % tabs.length);
+        });
+      });
+
+      const selectFromHash = (): void => {
+        const linked = tabs.findIndex(
+          (tab) => tab.dataset["hash"] === globalThis.location.hash
+        );
+
+        if (linked !== -1) {
+          this.chosen = true;
+          select(linked);
+        }
+      };
+
+      const sync = (): void => {
+        this.sync();
+      };
+
+      // Before the tab list handles the event, so the new panel never gets a timer.
+      const choose = (event: Event): void => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[role=tab]") !== null
+        ) {
+          this.chosen = true;
+        }
+      };
+
+      this.addEventListener("click", choose, { capture: true, signal });
+      this.addEventListener("keydown", choose, { capture: true, signal });
+
+      for (const name of ["pointerenter", "pointerleave", "focusin"]) {
+        this.addEventListener(name, sync, { signal });
+      }
+
+      // The next element has focus only after this event.
+      this.addEventListener("focusout", () => setTimeout(sync, 0), { signal });
+      document.addEventListener("visibilitychange", sync, { signal });
+      globalThis.addEventListener("hashchange", selectFromHash, { signal });
+
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          this.onScreen = entry?.isIntersecting === true;
+          this.sync();
+        },
+        { threshold: 0.25 }
+      );
+
+      observer.observe(this);
+      signal.addEventListener("abort", () => {
+        observer.disconnect();
+        this.progress?.cancel();
+      });
+
+      select(0);
+      selectFromHash();
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+
+    /** Brings the tab into the strip on a small screen, without moving the page. */
+    private reveal(tab: HTMLElement | undefined): void {
+      const strip = this.querySelector<HTMLElement>("[data-strip]");
+
+      if (tab !== undefined && strip !== null) {
+        strip.scrollTo({
+          behavior: reducedMotion() ? "auto" : "smooth",
+          left: tab.offsetLeft,
+        });
+      }
+    }
+
+    /** Fills the line under the tab, then moves on. */
+    private start(tab: HTMLElement | undefined, next: () => void): void {
+      this.progress?.cancel();
+      this.progress = null;
+
+      const line = tab?.querySelector("[data-progress]");
+
+      if (this.chosen || reducedMotion() || !line) {
+        return;
+      }
+
+      this.progress = line.animate(
+        [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+        { duration: SHOWN_FOR_MS, fill: "both" }
+      );
+      this.progress.addEventListener("finish", next);
+      this.sync();
+    }
+
+    /** The reader points at the tabs, or moves through them with the keyboard. */
+    private isInUse(): boolean {
+      const pointed = globalThis.matchMedia("(hover: hover)").matches
+        ? ":hover"
+        : ":focus-visible";
+
+      return (
+        this.matches(pointed) || this.querySelector(":focus-visible") !== null
+      );
+    }
+
+    private sync(): void {
+      const { progress } = this;
+
+      if (progress === null || progress.playState === "finished") {
+        return;
+      }
+
+      const seen = this.onScreen && !document.hidden;
+      const method = seen && !this.isInUse() ? "play" : "pause";
+
+      progress[method]();
+    }
+  }
+
+  if (customElements.get("peal-home-tabs") === undefined) {
+    customElements.define("peal-home-tabs", PealHomeTabs);
+  }
+</script>

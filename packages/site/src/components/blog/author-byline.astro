@@ -2,201 +2,63 @@
 import { cn, initialsOf } from "@peal/ui/tokens";
 
 import type { BlogAuthor } from "../../lib/site-content.ts";
-import Icon from "../primitives/icon.astro";
-
-export type { BlogAuthor } from "../../lib/site-content.ts";
-
-type AuthorBylineVariant = "compact" | "bio-card";
 
 export interface Props {
   authors: readonly BlogAuthor[];
   class?: string;
-  publishedAt?: Date;
-  readingMinutes?: number;
-  updatedAt?: Date;
-  variant?: AuthorBylineVariant;
+  /** Links each name. Leave it off inside a card that is a link. */
+  linked?: boolean;
 }
 
-const SHORT_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+const { authors, class: className, linked = false } = Astro.props;
 
-const formatIsoDate = (date: Date): string =>
-  `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-
-const formatDisplayDate = (date: Date): string =>
-  `${SHORT_MONTHS[date.getUTCMonth()] ?? "Jan"} ${String(date.getUTCDate())}, ${String(date.getUTCFullYear())}`;
-
-const {
-  authors,
-  class: className,
-  publishedAt,
-  readingMinutes,
-  updatedAt,
-  variant = "compact",
-} = Astro.props;
-
-const publishedIso =
-  publishedAt === undefined ? undefined : formatIsoDate(publishedAt);
-
-const updatedIso =
-  updatedAt === undefined ? undefined : formatIsoDate(updatedAt);
-
-const showUpdated =
-  updatedAt !== undefined &&
-  updatedIso !== undefined &&
-  updatedIso !== publishedIso;
-
-const hasMetaRow =
-  publishedAt !== undefined || showUpdated || readingMinutes !== undefined;
+const ringClass =
+  "size-[18px] shrink-0 rounded-full bg-card shadow-[0_0_0_2px_#fff,0_0_0_3px_#d4d4d8]";
 ---
 
-{authors.length > 0 &&
-  (variant === "bio-card" ? (
-    <aside
-      aria-label={authors.length === 1 ? "Author" : "Authors"}
-      class={cn("border-border bg-surface-subtle border p-4", className)}
-    >
-      <p class="text-muted-foreground mb-3 text-xs font-medium">
-        {authors.length === 1 ? "Written by" : "Authors"}
-      </p>
-      <ul class="divide-border divide-y">
-        {authors.map((author) => (
-          <li class="py-3 first:pt-0 last:pb-0">
-            <div class="flex items-start gap-3">
-              {author.avatar !== undefined && author.avatar.length > 0 ? (
-                <img
-                  src={author.avatar}
-                  alt={author.name}
-                  width="40"
-                  height="40"
-                  loading="lazy"
-                  decoding="async"
-                  class="border-border size-10 shrink-0 rounded-full border object-cover"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  class="border-border bg-surface-pill text-foreground inline-flex size-10 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-medium select-none"
-                >
-                  {initialsOf(author.name)}
-                </span>
-              )}
-              <div class="min-w-0 flex-1">
-                {author.url !== undefined && author.url.length > 0 ? (
-                  <a
-                    href={author.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent inline-flex items-center gap-1 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <span class="truncate">{author.name}</span>
-                    <Icon name="arrowUpRight" size={14} class="shrink-0" />
-                  </a>
-                ) : (
-                  <p class="text-foreground truncate text-[15.04px] leading-none font-medium tracking-[-0.02em]">
-                    {author.name}
-                  </p>
-                )}
-                <p class="text-muted-foreground mt-1 font-mono text-xs tracking-[-0.02em]">
-                  {author.role}
-                </p>
-              </div>
-            </div>
-            <p class="text-muted-foreground mt-2 text-xs leading-relaxed tracking-[-0.02em]">
-              {author.bio}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </aside>
-  ) : (
-    <div class={cn("flex flex-wrap items-center gap-[10px]", className)}>
-      <div class="flex items-center -space-x-1.5">
-        {authors.map((author) =>
-          author.avatar !== undefined && author.avatar.length > 0 ? (
-            <img
-              src={author.avatar}
-              alt={author.name}
-              width="20"
-              height="20"
-              loading="lazy"
-              decoding="async"
-              class="ring-background size-5 rounded-full object-cover ring-2"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              class="ring-background bg-surface-pill text-foreground inline-flex size-5 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium ring-2 select-none"
-            >
-              {initialsOf(author.name)}
-            </span>
-          )
-        )}
-      </div>
+<div class={cn("flex min-h-7 items-center gap-2", className)}>
+  <span class="flex items-center" aria-hidden="true">
+    {authors.map((author) => {
+      const picture = author.avatar;
 
-      <div class="min-w-0">
-        <div class="text-foreground flex flex-wrap items-center gap-x-1.5 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
-          {authors.map((author, index) => (
-            <>
-              {index > 0 && (
-                <span aria-hidden="true" class="text-muted-foreground">
-                  &amp;
-                </span>
-              )}
-              <span>{author.name}</span>
-            </>
-          ))}
-          {authors.length === 1 && authors[0] !== undefined && (
-            <span class="text-muted-foreground hidden text-xs font-normal sm:inline">
-              · {authors[0].role}
-            </span>
+      return picture === undefined ? (
+        <span
+          class={cn(
+            ringClass,
+            "text-foreground inline-flex items-center justify-center text-[9px] leading-none font-medium"
           )}
-        </div>
-
-        {hasMetaRow && (
-          <div class="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums">
-            {publishedAt !== undefined && publishedIso !== undefined && (
-              <time datetime={publishedIso}>
-                {formatDisplayDate(publishedAt)}
-              </time>
-            )}
-            {showUpdated &&
-              updatedAt !== undefined &&
-              updatedIso !== undefined && (
-                <>
-                  {publishedAt !== undefined && (
-                    <span aria-hidden="true">·</span>
-                  )}
-                  <span>
-                    Updated{" "}
-                    <time datetime={updatedIso}>
-                      {formatDisplayDate(updatedAt)}
-                    </time>
-                  </span>
-                </>
-              )}
-            {readingMinutes !== undefined && (
-              <>
-                {(publishedAt !== undefined || showUpdated) && (
-                  <span aria-hidden="true">·</span>
-                )}
-                <span>{String(readingMinutes)} min read</span>
-              </>
-            )}
-          </div>
+        >
+          {initialsOf(author.name)}
+        </span>
+      ) : (
+        <img
+          src={picture}
+          alt=""
+          width="18"
+          height="18"
+          decoding="async"
+          class={cn(ringClass, "object-cover")}
+        />
+      );
+    })}
+  </span>
+  <p class="text-muted-foreground text-[13px] leading-[19.5px] font-medium">
+    {authors.map((author, index) => (
+      <>
+        {index > 0 && ", "}
+        {linked && author.url !== undefined ? (
+          <a
+            href={author.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="tap hover:text-foreground rounded-xs transition-colors duration-150"
+          >
+            {author.name}
+          </a>
+        ) : (
+          author.name
         )}
-      </div>
-    </div>
-  ))}
+      </>
+    ))}
+  </p>
+</div>

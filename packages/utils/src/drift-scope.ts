@@ -77,7 +77,7 @@ export const DRIFT_RULES: readonly DriftRule[] = [
   {
     area: "oauth-scopes",
     candidates: [
-      "packages/site/src/pages/index.astro",
+      "packages/site/src/components/blocks/home-networks.astro",
       "packages/site/src/pages/legal/privacy-policy.astro",
     ],
     patterns: ["packages/server/src/http/oauth/descriptors.ts"],

@@ -1,7 +1,7 @@
 {
   "name": "@peal/stacks",
   "private": true,
-  "description": "Alchemy Infrastructure-as-Effect stacks for Peal V2 (Cloudflare, Docker, Stripe, Axiom, GitHub SDK repos).",
+  "description": "Alchemy Infrastructure-as-Effect stacks for Peal (Cloudflare, Docker, Stripe, Axiom, GitHub SDK repos).",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

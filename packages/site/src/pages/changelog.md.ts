@@ -16,11 +16,15 @@ export const GET: APIRoute = async () => {
     "",
     "# Peal Changelog",
     "",
-    "> What's new in Peal Cloud and in the version you host.",
+    "> Changes to Peal Cloud and to the version you host.",
     "",
     `RSS feed: ${SITE_ORIGIN}/rss.xml · JSON Feed: ${SITE_ORIGIN}/changelog/feed.json`,
     "",
   ];
+
+  if (entries.length === 0) {
+    lines.push("No entries yet.", "");
+  }
 
   for (const entry of entries) {
     lines.push(

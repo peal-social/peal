@@ -1,0 +1,53 @@
+---
+import { formatUsdCents, planRateCard } from "@peal/ui/marketing";
+
+const price = formatUsdCents(planRateCard.pro.monthlyPriceUsdCents);
+
+/** Heights on a 230px plot: teammates grow, and the price stays the same. */
+const groups = [
+  { height: 21, teammates: 5 },
+  { height: 84, teammates: 20 },
+  { height: 210, teammates: 50 },
+];
+
+const priceHeight = 56;
+---
+
+<div class="art-panel absolute top-7 left-7 h-[400px] w-[560px]">
+  <div class="flex h-14 items-center justify-between pr-8 pl-5 text-[13px] font-medium">
+    Pro plan, per month
+    <span class="flex gap-4 text-[10px] font-normal text-[#a1a1aa]">
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-[2px] border border-[#71717a] bg-[#303036]"></span>
+        Teammates
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-[2px] border border-[#6c83f3] bg-[#2f3f86]"></span>
+        Price, excl. tax
+      </span>
+    </span>
+  </div>
+  <div class="absolute top-[88px] right-10 left-10 flex h-[230px] items-end justify-between border-b border-[#3f3f46] px-4">
+    {groups.map(({ height, teammates }, index) => (
+      <div class="relative flex items-end gap-2">
+        <div
+          class="w-[60px] rounded-t-[8px] border border-b-0 border-[#5b5b64] bg-[#303036]"
+          style={`height: ${String(height)}px`}
+        ></div>
+        <div
+          class="relative w-[60px] rounded-t-[8px] border border-b-0 border-[#5b5b64] pt-1.5 text-center text-[12px] font-medium"
+          style={`height: ${String(priceHeight)}px`}
+        >
+          <span
+            class="art-in absolute -inset-px rounded-t-[8px] border border-b-0 border-[#6c83f3] bg-[#2f3f86]"
+            style={`--wait: ${String(index * 0.35)}s`}
+          ></span>
+          <span class="relative">{price}</span>
+        </div>
+        <span class="absolute -bottom-7 w-full text-center text-[11px] text-[#a1a1aa]">
+          {teammates} teammates
+        </span>
+      </div>
+    ))}
+  </div>
+</div>

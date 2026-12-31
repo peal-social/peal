@@ -1,0 +1,77 @@
+---
+import { pealMark } from "@peal/ui/marketing";
+---
+
+<!-- Peal's mark and name pressed into the page. Decoration: the link home is in the header. -->
+<svg
+  aria-hidden="true"
+  viewBox="0 0 640 176"
+  class="wordmark h-auto w-full max-w-[480px]"
+>
+  <defs>
+    <filter
+      id="footer-emboss"
+      x="-2%"
+      y="-6%"
+      width="104%"
+      height="112%"
+      color-interpolation-filters="sRGB"
+    >
+      <feFlood class="fill" result="paint"></feFlood>
+      <feComposite in="paint" in2="SourceAlpha" operator="in" result="base"></feComposite>
+      <feOffset in="SourceAlpha" dx="1" dy="3" result="moved"></feOffset>
+      <feGaussianBlur in="moved" stdDeviation="2.2" result="soft"></feGaussianBlur>
+      <feComposite in="SourceAlpha" in2="soft" operator="out" result="inner"></feComposite>
+      <feFlood class="shade" result="shade"></feFlood>
+      <feComposite in="shade" in2="inner" operator="in" result="shadow"></feComposite>
+      <feOffset in="SourceAlpha" dy="1.5" result="below"></feOffset>
+      <feComposite in="below" in2="SourceAlpha" operator="out" result="rim"></feComposite>
+      <feFlood class="light" result="light"></feFlood>
+      <feComposite in="light" in2="rim" operator="in" result="edge"></feComposite>
+      <feMerge>
+        <feMergeNode in="base"></feMergeNode>
+        <feMergeNode in="shadow"></feMergeNode>
+        <feMergeNode in="edge"></feMergeNode>
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#footer-emboss)">
+    <g transform="translate(-24 -13) scale(3.1)">
+      {pealMark.ribbons.map((ribbon) => <path d={ribbon.clipPath}></path>)}
+    </g>
+    <text x="180" y="150">Peal</text>
+  </g>
+</svg>
+
+<style>
+  .wordmark text {
+    font-family: var(--font-sans);
+    font-size: 196px;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+  }
+
+  .fill {
+    flood-color: rgb(24 24 27 / 0.055);
+  }
+
+  .shade {
+    flood-color: rgb(24 24 27 / 0.24);
+  }
+
+  .light {
+    flood-color: #fff;
+  }
+
+  :global(.dark) .fill {
+    flood-color: rgb(255 255 255 / 0.05);
+  }
+
+  :global(.dark) .shade {
+    flood-color: rgb(0 0 0 / 0.7);
+  }
+
+  :global(.dark) .light {
+    flood-color: rgb(255 255 255 / 0.12);
+  }
+</style>

@@ -1,0 +1,33 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  class?: string;
+  selected: string;
+  tabs: readonly { readonly count?: number; readonly label: string }[];
+}
+
+const { class: className, selected, tabs } = Astro.props;
+---
+
+<!-- The app's rounded switch, as a picture. -->
+<div
+  class={cn(
+    "flex w-fit shrink-0 rounded-full bg-[#f3f4f6] p-[3px] text-[10px] leading-[14px] font-medium whitespace-nowrap",
+    className
+  )}
+>
+  {tabs.map(({ count, label }) => (
+    <span
+      class:list={[
+        "flex gap-1 rounded-full px-2 py-[3px]",
+        label === selected
+          ? "bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)]"
+          : "text-[#646c7c]",
+      ]}
+    >
+      {label}
+      {count !== undefined && <span class="text-[#646c7c]">{count}</span>}
+    </span>
+  ))}
+</div>

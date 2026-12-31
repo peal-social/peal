@@ -1,7 +1,4 @@
 ---
-import { cn } from "@peal/ui/tokens";
-
-import Badge from "../primitives/badge.astro";
 import Icon from "../primitives/icon.astro";
 
 export interface SeriesEntry {
@@ -11,122 +8,50 @@ export interface SeriesEntry {
 }
 
 export interface Props {
-  class?: string;
   currentSlug: string;
   entries: readonly SeriesEntry[];
   title: string;
 }
 
-const { class: className, currentSlug, entries, title } = Astro.props;
+const { currentSlug, entries, title } = Astro.props;
+const orderedEntries = entries.toSorted((a, b) => a.order - b.order);
 
-const orderedEntries = [...entries].toSorted((a, b) => a.order - b.order);
-
-const matchedIndex = orderedEntries.findIndex(
-  (entry) => entry.slug === currentSlug
-);
-
-const partNumber = matchedIndex === -1 ? 1 : matchedIndex + 1;
-const totalParts = orderedEntries.length;
+const partNumber =
+  orderedEntries.findIndex((entry) => entry.slug === currentSlug) + 1;
 ---
 
-{totalParts > 0 && (
-  <details
-    class={cn(
-      "group border-border bg-background my-6 overflow-hidden border",
-      className
-    )}
+<details class="group bg-card shadow-card rounded-[8px] text-[14px] leading-[21px]">
+  <summary
+    class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden"
   >
-    <summary
-      data-slot="button"
-      class={cn(
-        "text-foreground hover:bg-surface-subtle flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-        "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-        "[&::-webkit-details-marker]:hidden"
-      )}
-    >
-      <span class="flex min-w-0 flex-wrap items-center gap-2">
-        <Badge tone="neutral" mono size="sm">
-          Series
-        </Badge>
-        <span class="text-foreground truncate text-[15.04px] leading-none font-medium tracking-[-0.02em]">
-          {title}
-        </span>
-        <span class="text-muted-foreground font-mono text-xs tracking-[-0.02em] tabular-nums">
-          Part {String(partNumber)} of {String(totalParts)}
-        </span>
-      </span>
+    <span class="text-foreground min-w-0 font-medium">{title}</span>
+    <span class="text-faint flex shrink-0 items-center gap-2">
+      Part {String(partNumber)} of {String(orderedEntries.length)}
       <Icon
         name="chevronDown"
-        size={16}
-        class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+        size={15}
+        class="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
       />
-    </summary>
-
-    <nav
-      aria-label={`${title} series`}
-      class="peal-series-nav border-border border-t px-3 py-3"
-    >
-      <ol class="space-y-1">
-        {orderedEntries.map((entry, index) => {
-          const isCurrent = entry.slug === currentSlug;
-          const stepLabel = String(index + 1).padStart(2, "0");
-
-          return (
-            <li>
-              {isCurrent ? (
-                <span
-                  aria-current="page"
-                  class="border-foreground bg-surface-subtle text-foreground flex items-center gap-3 border-l-2 px-3 py-2 text-sm font-medium"
-                >
-                  <span class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
-                    {stepLabel}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate">{entry.title}</span>
-                  <span class="text-muted-foreground shrink-0 font-mono text-xs">
-                    Reading
-                  </span>
-                </span>
-              ) : (
-                <a
-                  href={`/blog/${entry.slug}`}
-                  data-slot="sidebar-link"
-                  class="peal-series-link text-muted-foreground hover:bg-surface-subtle hover:text-foreground focus-visible:ring-peal-blue-accent flex items-center gap-3 px-3 py-2 text-[15.04px] leading-[1.3] tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <span class="text-muted-foreground/75 shrink-0 font-mono text-xs tabular-nums">
-                    {stepLabel}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate">{entry.title}</span>
-                  <Icon
-                    name="arrowRight"
-                    size={14}
-                    class="text-muted-foreground shrink-0"
-                  />
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  </details>
-)}
-
-<style>
-  nav.peal-series-nav ol {
-    margin: 0;
-    padding-left: 0;
-    list-style: none;
-  }
-
-  nav.peal-series-nav li {
-    margin: 0;
-  }
-
-  a.peal-series-link {
-    text-decoration: none;
-  }
-
-  a.peal-series-link:hover {
-    opacity: 1;
-  }
-</style>
+    </span>
+  </summary>
+  <nav aria-label={`${title} series`} class="border-border border-t px-4 py-3">
+    <ol class="flex list-inside list-decimal flex-col gap-2">
+      {orderedEntries.map((entry) => (
+        <li class="text-muted-foreground">
+          {entry.slug === currentSlug ? (
+            <span aria-current="page" class="text-foreground font-medium">
+              {entry.title}
+            </span>
+          ) : (
+            <a
+              href={`/blog/${entry.slug}`}
+              class="hover:text-foreground rounded-xs transition-colors duration-150"
+            >
+              {entry.title}
+            </a>
+          )}
+        </li>
+      ))}
+    </ol>
+  </nav>
+</details>

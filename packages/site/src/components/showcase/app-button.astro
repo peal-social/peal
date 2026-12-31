@@ -1,0 +1,23 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  class?: string;
+  primary?: boolean;
+}
+
+const { class: className, primary = false } = Astro.props;
+---
+
+<!-- An app button, as a picture. -->
+<span
+  class={cn(
+    "inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[10px] leading-none font-medium whitespace-nowrap",
+    primary
+      ? "bg-black text-white"
+      : "bg-[#f3f4f6] text-black shadow-[inset_0_0_0_1px_rgb(0_0_0/0.04)]",
+    className
+  )}
+>
+  <slot />
+</span>

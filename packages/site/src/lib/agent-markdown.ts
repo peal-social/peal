@@ -706,7 +706,7 @@ export const cleanRawMarkdown = (body: string): string => {
 };
 
 const MARKDOWN_MIRROR_ROUTE_RE =
-  /^\/(?:docs(?:\/.*)?|pricing|blog\/[^/]+|changelog\/[^/]+)$/u;
+  /^\/(?:docs(?:\/.*)?|pricing|enterprise|blog\/[^/]+|changelog\/[^/]+)$/u;
 
 const absoluteDocsUrl = (origin: string, href: string): string => {
   const hashIndex = href.indexOf("#");

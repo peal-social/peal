@@ -1,28 +1,28 @@
 ---
-import Icon from "../primitives/icon.astro";
+import type { ComparisonCellValue } from "../../lib/marketing-data.ts";
 
 export interface Props {
-  value: boolean | string;
+  value: ComparisonCellValue;
 }
 
 const { value } = Astro.props;
 
-// Keeps a size on one line: "1 GB" never breaks between the number and the unit.
-const text = String(value).replaceAll(/(?<=\d) (?=[MG]B\b)/gu, "\u00A0");
+const [main, ...rest] = String(value).split("\n");
 ---
 
-{
-  value === true ? (
-    <span class="text-foreground inline-flex align-middle items-center justify-center">
-      <Icon name="check" size={17} strokeWidth={2.5} />
-      <span class="sr-only">Included</span>
-    </span>
-  ) : value === false ? (
-    <span class="text-muted-foreground/60 inline-flex align-middle items-center justify-center">
-      <Icon name="x" size={17} strokeWidth={2} />
-      <span class="sr-only">Not included</span>
-    </span>
-  ) : (
-    <span>{text}</span>
-  )
-}
+{value === true || value === false ? (
+  <>
+    <span aria-hidden="true">{value ? "✓" : "-"}</span>
+    <span class="sr-only">{value ? "Included" : "Not included"}</span>
+  </>
+) : (
+  <>
+    <span class="block">{main}</span>
+    {rest.map((line) => (
+      <>
+        {" "}
+        <span class="text-faint block">{line}</span>
+      </>
+    ))}
+  </>
+)}

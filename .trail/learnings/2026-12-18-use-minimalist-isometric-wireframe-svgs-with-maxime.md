@@ -5,7 +5,7 @@ date: 2026-12-18
 branch: t3/f9f0493d
 id: l-5d333cd1
 scope: repo
-status: active
+status: superseded
 src: agent
 touches:
   - bun.lock
@@ -19,6 +19,8 @@ touches:
   - packages/ui/src/app/PealIcon.ts
   - packages/ui/src/tokens/cx.ts
 ---
+
+> Superseded on 2026-12-30. The site was redesigned in light, without illustrations or a dark theme outside the docs. Follow DESIGN.md.
 
 ## Decided
 - Use minimalist 30-degree isometric architectural wireframe SVGs (`fill-card stroke-foreground/20`, `stroke-linejoin="round" stroke-linecap="round"`, crisp `5.3px` extruded slabs via `packages/site/src/lib/iso-geometry.ts`) across `@peal/site` marketing visuals (`packages/site/src/components/visuals/iso-*.astro`) and `control-plane-diagram.astro`.
