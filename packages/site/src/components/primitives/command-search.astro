@@ -100,7 +100,10 @@ const scopeFilters = [
 </peal-search>
 
 <script>
-  import { normalizeSearchSection } from "../../lib/search-index.ts";
+  import {
+    isInSearchScope,
+    normalizeSearchSection,
+  } from "../../lib/search-index.ts";
   import type {
     SearchFilterScope as SearchScope,
     SearchSection,
@@ -502,10 +505,7 @@ const scopeFilters = [
         const query = input.value.trim().toLowerCase();
 
         const scored = this.entries
-          .filter(
-            (entry) =>
-              this.activeScope === "all" || entry.section === this.activeScope
-          )
+          .filter((entry) => isInSearchScope(entry.section, this.activeScope))
           .map((entry) => ({ entry, score: scoreEntry(entry, query) }))
           .filter((item) => item.score > 0)
           .toSorted((left, right) => right.score - left.score);

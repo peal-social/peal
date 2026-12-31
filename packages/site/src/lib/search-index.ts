@@ -72,3 +72,15 @@ export const normalizeSearchSection = (
 
   return mapped ?? sectionFromHref(href);
 };
+
+/**
+ * Tells whether an entry shows under a search filter. "Docs" also covers the "API" section, whose
+ * pages all live in the documentation: "Search docs" opens on that filter.
+ */
+export const isInSearchScope = (
+  section: SearchSection,
+  scope: SearchFilterScope
+): boolean =>
+  scope === "all" ||
+  section === scope ||
+  (scope === "docs" && section === "api");

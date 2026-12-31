@@ -22,6 +22,7 @@ import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
 import { pricingMarkdown } from "../src/lib/pricing-markdown.ts";
 import {
   classifyDocsSearchSection,
+  isInSearchScope,
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
 import { canMeasure, GA4_MEASUREMENT_ID } from "../src/lib/site-analytics.ts";
@@ -30,6 +31,11 @@ import {
   chatButtonAfter,
   hasConversation,
 } from "../src/lib/support-chat.ts";
+
+const searchFiltersShowing = (href: string) =>
+  (["all", "docs", "api", "changelog", "blog"] as const).filter((scope) =>
+    isInSearchScope(normalizeSearchSection(undefined, href), scope)
+  );
 
 const SearchIndexResponseSchema = Schema.Struct({
   items: Schema.Array(
@@ -967,6 +973,22 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(normalizeSearchSection("changelog", "/changelog/next")).toBe(
       "changelog"
     );
+  });
+
+  it("finds developer, agent, and API pages under the Docs filter that Search docs opens", () => {
+    expect(searchFiltersShowing("/docs/developers/webhooks")).toEqual([
+      "all",
+      "docs",
+      "api",
+    ]);
+    expect(searchFiltersShowing("/docs/agents/tools")).toEqual([
+      "all",
+      "docs",
+      "api",
+    ]);
+    expect(searchFiltersShowing("/docs/platforms/x")).toEqual(["all", "docs"]);
+    expect(searchFiltersShowing("/blog/post")).toEqual(["all", "blog"]);
+    expect(searchFiltersShowing("/pricing")).toEqual(["all"]);
   });
 
   it("strips MDX scaffolding outside fences while preserving SDK imports inside code blocks", () => {
