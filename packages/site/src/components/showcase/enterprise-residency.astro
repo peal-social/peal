@@ -9,19 +9,24 @@ const places: readonly {
   readonly place: string;
   readonly text: string;
 }[] = [
-  { icon: "server", name: "App and API", place: "Paris", text: "Scaleway" },
+  {
+    icon: "server",
+    name: "App and API",
+    place: "EU",
+    text: "Cloudflare Containers",
+  },
   {
     icon: "database",
     name: "Database",
-    place: "Paris",
-    text: "PostgreSQL, on Scaleway",
+    place: "Frankfurt",
+    text: "PostgreSQL, on PlanetScale",
   },
   { icon: "image", name: "Media", place: "EU", text: "Cloudflare R2" },
   {
     icon: "lock",
     name: "Backups",
     place: "EU",
-    text: "Encrypted, on Cloudflare R2",
+    text: "Cloudflare R2 and PlanetScale",
   },
 ];
 
@@ -34,7 +39,7 @@ const notes = [
 
 <div class="absolute top-7 left-7 h-[358px] w-[342px] rounded-[18px] border-2 border-dashed border-white/35"></div>
 <p class="absolute top-[44px] left-12 text-[12px] leading-4 text-[#a1a1aa]">
-  Where Peal Cloud stores your data
+  Where Peal Cloud runs and stores your data
 </p>
 {places.map(({ icon, name, place, text }, index) => (
   <>

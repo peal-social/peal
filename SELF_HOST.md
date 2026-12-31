@@ -52,6 +52,12 @@ All optional integration variables are forwarded automatically by `docker-compos
 
 Every environment variable accepted by Peal is documented in [environment-variables.mdx](./packages/site/src/content/docs/environment-variables.mdx).
 
+## One Server per Database
+
+Run a single `peal` container for each database. A new container takes over from the old one through the `peal_writer` table: the old one can't save anything from then on, and it stops itself, usually within a few seconds. Don't edit that table, and stop the old server before you move Peal to another one.
+
+Peal opens up to 24 PostgreSQL connections. Set `PEAL_POSTGRES_MAX_CONNECTIONS` to a lower number if your database allows fewer (Peal Cloud uses 16). Peal deletes synced YouTube and X post metrics after 27 days, so that a short-lived full backup stays within the 30 days those networks allow.
+
 ## Backups & Upgrades
 
 Run backup and upgrade commands from the directory containing your `.env` file (or pass `--env-file /path/to/.env`) so `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD` stay intact:

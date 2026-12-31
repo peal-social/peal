@@ -23,7 +23,7 @@ const sections: readonly LegalTocItem[] = [
   title="Legal Notice"
   description="Who publishes and hosts peal.social and the Peal app, Digital Services Act contact points, and consumer mediation details."
   effectiveDate="December 22, 2026"
-  lastUpdated="December 25, 2026"
+  lastUpdated="December 31, 2026"
   pageType="AboutPage"
   mainEntityId={ORG_ID}
   sections={sections}
@@ -49,17 +49,19 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="hosting">Hosting</h2>
   <p>
-    The app, the API, and the database (<code>app.peal.social</code> and{" "}
-    <code>api.peal.social</code>) run on servers of{" "}
-    {hostingProviders.scaleway.name}, {hostingProviders.scaleway.address},{" "}
-    {hostingProviders.scaleway.phone}, in Paris.
+    The app and the API (<code>app.peal.social</code> and{" "}
+    <code>api.peal.social</code>), the website (<code>peal.social</code>), and
+    media delivery (<code>media.peal.social</code>) are hosted by{" "}
+    {hostingProviders.cloudflare.name}, {hostingProviders.cloudflare.address},{" "}
+    {hostingProviders.cloudflare.phone}. Cloudflare runs the app and API servers,
+    and stores uploaded media files and encrypted PostgreSQL backups, in its
+    European Union jurisdiction.
   </p>
   <p>
-    The website (<code>peal.social</code>) and media delivery (
-    <code>media.peal.social</code>) are hosted by{" "}
-    {hostingProviders.cloudflare.name}, {hostingProviders.cloudflare.address},{" "}
-    {hostingProviders.cloudflare.phone}. Cloudflare stores uploaded media files
-    and encrypted PostgreSQL backups in its European Union jurisdiction.
+    The database is hosted by {hostingProviders.planetscale.name},{" "}
+    {hostingProviders.planetscale.address},{" "}
+    {hostingProviders.planetscale.phone}, in Frankfurt, Germany (AWS{" "}
+    <code>eu-central-1</code>).
   </p>
   <p>
     The public status page (<code>status.peal.social</code>) is hosted on

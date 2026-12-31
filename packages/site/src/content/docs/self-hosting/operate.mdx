@@ -185,6 +185,12 @@ Every five minutes, Peal also looks for scheduled posts that should have gone ou
 
 If the database restarts while Peal is running, leave Peal alone. It picks up the work that was cut short by itself, usually within a minute, and scheduled posts still go out.
 
+## Run one Peal server
+
+Run a single `peal` container for each database. When a new one starts, it takes over: the older one can't save anything from then on, and it stops itself, usually within a few seconds. Peal records which server is current in the `peal_writer` table. Don't edit that table. Two servers that both restart by themselves keep taking over from each other, so before you move Peal to another server, stop the old one with `docker compose down`.
+
+Peal opens up to 24 connections to PostgreSQL. If your database allows fewer, set `PEAL_POSTGRES_MAX_CONNECTIONS` to a lower number. Leave a few connections free for backups and for the moment an update starts the new server.
+
 ## Common problems
 
 - **Sign-up emails don't arrive.** Check `RESEND_API_KEY`, and that Resend has verified the domain in `PEAL_EMAIL_FROM`.

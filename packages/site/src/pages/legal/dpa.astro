@@ -28,7 +28,7 @@ const sections: readonly LegalTocItem[] = [
   title="Data Processing Agreement"
   description="GDPR Article 28 Data Processing Agreement for Peal Cloud business workspaces, covering sub-processors, international transfers, and security."
   effectiveDate="December 25, 2026"
-  lastUpdated="December 25, 2026"
+  lastUpdated="December 31, 2026"
   sections={sections}
 >
   <h2 id="scope">1. Scope and Application</h2>
@@ -220,12 +220,14 @@ const sections: readonly LegalTocItem[] = [
     logs, and audit records) from live production systems within 30 days.
   </p>
   <p>
-    Automated PostgreSQL backups stored in Cloudflare R2 (<code>weur</code>) are
-    encrypted client-side with <code>age</code> and expire automatically on a
+    Deleted data also expires from both sets of backups. PlanetScale&apos;s
+    automatic full-database backups and point-in-time recovery logs are kept for
+    2 days. The PostgreSQL backups stored in Cloudflare R2 (<code>weur</code>)
+    are encrypted client-side with <code>age</code> and expire automatically on a
     5-day lifecycle, with a 4-day immutable object lock. Customer Personal Data
-    present only in those encrypted backup snapshots remains isolated from live
-    processing until automatic expiry. If a disaster-recovery restore is
-    required before expiry, pending workspace deletions are re-applied.
+    present only in backups remains isolated from live processing until
+    automatic expiry. If a disaster-recovery restore is required before expiry,
+    pending workspace deletions are re-applied.
   </p>
   <p>
     Peal retains a single non-personal workspace tombstone identifier so a
@@ -265,10 +267,19 @@ const sections: readonly LegalTocItem[] = [
     11. International Data Transfers (GDPR Chapter V)
   </h2>
   <p>
-    Primary Peal Cloud compute and PostgreSQL storage (Scaleway France), R2
+    Peal Cloud servers (Cloudflare Containers, restricted to Cloudflare&apos;s
+    European Union jurisdiction), the PostgreSQL database and its automatic
+    backups (PlanetScale, on AWS in Frankfurt, <code>eu-central-1</code>), R2
     media and backup storage (Cloudflare EU <code>weur</code>), operational
     logs (Axiom EU <code>cloud.eu-central-1.aws</code>), and optional in-app
     product analytics (PostHog EU) are hosted inside the European Economic Area.
+  </p>
+  <p>
+    Cloudflare, Inc. and PlanetScale, Inc. are United States companies. Where
+    either processes Customer Personal Data from outside the EEA, for example to
+    provide support, the transfer relies on its EU&ndash;U.S. Data Privacy
+    Framework certification and on the Standard Contractual Clauses in its data
+    processing agreement with Peal.
   </p>
   <p>
     Where an authorized sub-processor processes Customer Personal Data outside
@@ -314,7 +325,8 @@ const sections: readonly LegalTocItem[] = [
       <td>
         For the active duration of the Controller&apos;s Peal Cloud workspace,
         plus up to 30 days for live deletion after workspace termination and up
-        to 5 days for automatic expiry of encrypted backup archives.
+        to 5 days for automatic expiry of backups (2 days for PlanetScale&apos;s
+        automatic backups, 5 days for encrypted archives in Cloudflare R2).
       </td>
     </tr>
     <tr>
@@ -394,13 +406,21 @@ const sections: readonly LegalTocItem[] = [
       structurally unavailable to API keys and Remote MCP agents.
     </li>
     <li>
-      <strong>Encrypted backups and immutability:</strong> Automated PostgreSQL
-      18 backups run every 6 hours, are encrypted client-side with{" "}
-      <code>age</code> using a dedicated backup key separate from all
-      application secrets, and are stored in Cloudflare R2 in the EU (
+      <strong>Automatic database backups:</strong> PlanetScale backs up the full
+      PostgreSQL 18 database every 12 hours and archives its write-ahead log for
+      point-in-time recovery. Both are kept for 2 days in AWS Frankfurt (
+      <code>eu-central-1</code>), the same region as the database. These backups
+      include synced third-party platform analytics. PlanetScale encrypts them
+      at rest; they are not encrypted with Peal&apos;s own backup key.
+    </li>
+    <li>
+      <strong>Encrypted backups and immutability:</strong> Separately, Peal
+      exports the PostgreSQL database every 6 hours, encrypts the export
+      client-side with <code>age</code> using a dedicated backup key separate
+      from all application secrets, and stores it in Cloudflare R2 in the EU (
       <code>weur</code>) with a 5-day lifecycle expiry and a 4-day immutable
-      object lock. Synced third-party platform analytics are excluded from
-      backups.
+      object lock. Synced third-party platform analytics are excluded from these
+      exports.
     </li>
     <li>
       <strong>Observability and log redaction:</strong> Operational logs,
@@ -443,23 +463,42 @@ const sections: readonly LegalTocItem[] = [
   </p>
   <LegalTable columns={["Sub-processor", "Location", "Role", "Transfer safeguard"]}>
     <tr>
-      <td><strong>Scaleway SAS</strong></td>
-      <td>France (EU, Paris)</td>
+      <td><strong>PlanetScale, Inc.</strong></td>
       <td>
-        Primary cloud compute (<code>Start-2-L</code>), Peal Cloud API server,
-        background workers, and PostgreSQL 18 database hosting
+        Germany (EU, AWS Frankfurt <code>eu-central-1</code>); company
+        established in the United States
       </td>
-      <td>EEA hosting (no transfer outside EEA)</td>
+      <td>
+        PostgreSQL 18 database hosting, with automatic full-database backups
+        every 12 hours and point-in-time recovery (2-day retention)
+      </td>
+      <td>
+        EU hosting; EU SCCs and EU&ndash;U.S. Data Privacy Framework
+      </td>
     </tr>
     <tr>
       <td><strong>Cloudflare, Inc.</strong></td>
-      <td>United States (EU R2 <code>weur</code> storage)</td>
       <td>
-        DNS, TLS termination, edge routing/CDN, EU R2 media storage (
+        European Union (Containers and R2 <code>weur</code> storage); global
+        edge network; company established in the United States
+      </td>
+      <td>
+        Peal Cloud app, API server, and background workers (Cloudflare Containers, EU
+        jurisdiction), DNS, TLS termination, edge routing/CDN, EU R2 media storage (
         <code>weur</code>), and EU R2 <code>age</code>-encrypted PostgreSQL
         backups (<code>weur</code>, 5-day retention / 4-day lock)
       </td>
-      <td>EU R2 jurisdiction; EU SCCs and EU&ndash;U.S. Data Privacy Framework</td>
+      <td>EU jurisdiction for Containers and R2; EU SCCs and EU&ndash;U.S. Data Privacy Framework</td>
+    </tr>
+    <tr>
+      <td><strong>Scaleway SAS</strong> (being decommissioned)</td>
+      <td>France (EU, Paris)</td>
+      <td>
+        Previous server and PostgreSQL database hosting. No longer runs Peal
+        Cloud. The old database and its backups there are erased within 48 hours
+        of the move to PlanetScale and Cloudflare Containers
+      </td>
+      <td>EEA hosting (no transfer outside EEA)</td>
     </tr>
     <tr>
       <td><strong>Axiom, Inc. (Axiom EU)</strong></td>

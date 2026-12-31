@@ -903,7 +903,7 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     {
       defaultDisplay: "—",
       purpose:
-        "Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`.",
+        "Remote Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`.",
     },
   ],
   [
