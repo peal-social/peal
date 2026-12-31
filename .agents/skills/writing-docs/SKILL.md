@@ -96,5 +96,3 @@ bun run --cwd packages/site build && bun run --cwd packages/site test && bun run
 - [ ] Editing `{/* generated:... */}` blocks, `environment-variables.mdx`, or `packages/skills/skills/peal/SKILL.md` by hand
 - [ ] Naming a competitor or using real customer/account data instead of synthetic Northstar fixtures
 - [ ] Listing overly broad `sources:` globs that trigger noisy `docs:impact` warnings on unrelated commits
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

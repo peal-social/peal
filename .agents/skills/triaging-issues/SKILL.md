@@ -239,5 +239,3 @@ reference/support.md            - Peal Cloud vs self-hosting help and Q&A routin
 reference/other-categories.md   - Security/privacy immediate redirect, feedback, vague, other
 reference/doc-links.md          - Exact peal.social/docs, .md, and api-reference URL mapping
 ```
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

@@ -104,5 +104,3 @@ reference/writing-tests.md  - Cheapest-depth test matrix, exact Peal commands, f
 reference/fixing.md         - Root-cause rules, traits, derived OpenAPI/docs, scope limits, verification gate
 reference/output.md         - fix-result.json schema, pr-body.md template, interactive vs automated output
 ```
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

@@ -25,13 +25,6 @@ carries its own licence, which applies to it instead:
   Version 2.0 as well.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
   vendored under the MIT License, in each folder's LICENSE.
-- .agents/skills/diagnosing-dependabot-alerts, .agents/skills/fixing-bugs,
-  .agents/skills/generating-icons, .agents/skills/reviewing-prs,
-  .agents/skills/triaging-issues, .agents/skills/updating-dependencies,
-  .agents/skills/writing-docs, .agents/skills/writing-releases, and
-  .agents/skills/writing-tutorials: agent skills adapted from
-  https://github.com/medusajs/medusa under the MIT License, in each folder's
-  LICENSE, rewritten for Peal.
 - .agents/skills/alchemy-domain, .agents/skills/alchemy-provider,
   .agents/skills/distilled-sdk, .agents/skills/distilled-sdk-patch and
   .agents/skills/distilled-sdk-update: third-party agent skills copied from

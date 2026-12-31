@@ -106,5 +106,3 @@ Run `trail check` (and save a `trail note` if you uncovered a new version constr
 - [reference/applying.md](reference/applying.md) — Exact pins, `bun install`, cooldown hygiene, lockstep groups, `patchedDependencies`, codemods, and code edits
 - [reference/verifying.md](reference/verifying.md) — Peal verification matrix, `bun run build` + `bun run verify`, detached worktree base check, failure bisection, retry/drop rules, and diff limits
 - [reference/output.md](reference/output.md) — `update-result.json` schema, formatting rule, and Peal `pr-body.md` template
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

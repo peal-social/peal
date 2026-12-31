@@ -350,5 +350,3 @@ reference/code-analysis.md        - Steps 9c, 11, 12, 12b: analysis pass, perfor
 reference/comment-guidelines.md   - Steps 13-14: contextual assessment, tone, formatting, GitHub signature
 reference/criticality.md          - Step 15: internal criticality escalation rules
 ```
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

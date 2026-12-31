@@ -122,5 +122,3 @@ Verify you are NOT doing these:
 - [ ] Bumping one package out of a lockstep group or skipping `bun run build` alongside `bun run verify`
 - [ ] Bypassing the 3-day `minimumReleaseAge` cooldown silently or editing `bunfig.toml` (only bypass for an urgent security fix, with owner sign-off, via `--minimum-release-age-excludes=<pkg>` on `bun update` (Tier 1a) or `bun install` (Tiers 1b and 2))
 - [ ] Making changes when only a diagnosis was requested
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

@@ -72,5 +72,3 @@ Run commands from the repository root.
 - [ ] Putting inline SVGs in `@peal/emails` instead of using the raster PNG (`peal-mark-v1.png`)
 - [ ] Forgetting to bump the email PNG filename (`peal-mark-v2.png`) when changing the email logo (mail clients cache it for a year)
 - [ ] Skipping real-size preview in both light and dark themes
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

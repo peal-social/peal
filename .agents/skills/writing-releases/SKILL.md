@@ -105,5 +105,3 @@ bun run --cwd packages/site build && bun run --cwd packages/site test && bun run
 - [ ] Missing `## Self-Hosting Upgrade` when a required env var or schema/container upgrade step is needed
 - [ ] Using multiline template literals inside `<CodeTabs tabs={[...]}>` in a site changelog MDX file (use `["..."].join("\n")` arrays so `bun run fmt` preserves indentation)
 - [ ] Setting an invalid `visual` or `surfaces` value in site changelog frontmatter
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).

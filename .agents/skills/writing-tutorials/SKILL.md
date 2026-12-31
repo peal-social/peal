@@ -53,5 +53,3 @@ Creates verified, task-oriented tutorials for Peal in two explicit phases so eve
 - [ ] Forgetting to register the new page in `packages/site/src/lib/docs-nav.ts` and `packages/site/src/lib/docs-art.json`
 - [ ] Leaving temporary draft files behind in the repo root or scratch folder
 - [ ] Using real customer data or naming competitors instead of using synthetic Northstar fixtures (`ws_northstar`, `post_winter_blend`, `conn_li_northstar`)
-
-> Adapted from [medusajs/medusa](https://github.com/medusajs/medusa) under the MIT License (see [LICENSE](LICENSE)).
