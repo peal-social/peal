@@ -462,7 +462,7 @@ const renderSidebarInner = <M, C extends View.Children<M>, A extends View.Childr
       h.div.class("shrink-0 px-3 pt-3 pb-1").children(
         h.button
           .attrs({
-            "aria-label": "Search",
+            "aria-keyshortcuts": "Meta+K Control+K",
             "data-slot": "sidebar-link",
             title: "Search (⌘K)",
             type: "button",
