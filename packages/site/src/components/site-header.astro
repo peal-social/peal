@@ -962,20 +962,24 @@ const pillClass =
 
   initSiteHeader();
 
-  // Back can bring a page with the last tap still showing as a hover. Taking the link out and putting
-  // it back clears that.
-  globalThis.addEventListener("pageshow", (event) => {
+  const clearTap = (): void => {
     const tapped = document.querySelector("a:hover, button:hover");
+    const place = document.createComment("");
 
-    if (
-      event.persisted &&
-      tapped !== null &&
-      globalThis.matchMedia("(hover: none)").matches
-    ) {
-      const place = document.createComment("");
+    tapped?.replaceWith(place);
 
-      tapped.replaceWith(place);
+    if (tapped !== null) {
       place.replaceWith(tapped);
+    }
+  };
+
+  // Back can bring a page with the last tap still showing as a hover. Taking the link out and putting
+  // it back clears that, once the browser has drawn the page.
+  globalThis.addEventListener("pageshow", (event) => {
+    if (event.persisted && globalThis.matchMedia("(hover: none)").matches) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(clearTap);
+      });
     }
   });
 </script>
